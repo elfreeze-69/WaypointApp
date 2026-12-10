@@ -204,6 +204,46 @@ extension AppModel {
         }
     }
 
+    /// Verify the retained session after the user joins Wi-Fi. Never claim
+    /// that location remained simulated during an unobserved network change.
+    func verifyWiFiTransition() async {
+        guard CellularPathMonitor.shared.activeConnection == .wifi,
+              !isChangingSimulation, !isPreparing, !isCellularLaunchRunning,
+              !cellularHandoffState.isInProgress, routePlaybackID == nil,
+              let coordinate = simulatedCoordinate,
+              let sessionID = simulationSessionID else { return }
+
+        isChangingSimulation = true
+        resendTask?.cancel()
+        resendTask = nil
+        defer { isChangingSimulation = false }
+        await bridge.waitUntilIdle()
+
+        guard simulationSessionID == sessionID,
+              CellularPathMonitor.shared.activeConnection == .wifi else {
+            if simulationSessionID == sessionID {
+                cellularHandoffState = .failed("Wi-Fi no confirmado. Comprueba la red y vuelve a verificar.")
+            }
+            return
+        }
+
+        do {
+            try await bridge.setLocation(coordinate)
+            guard simulationSessionID == sessionID else { return }
+            guard CellularPathMonitor.shared.activeConnection == .wifi else {
+                cellularHandoffState = .failed("La red volvió a cambiar. Comprueba la conexión.")
+                return
+            }
+            cellularHandoffState = .idle
+            SimulationNotificationMonitor.shared.recordHeartbeat(for: sessionID)
+            beginResendLoop(for: sessionID)
+            presentError(title: "Smart Switch", message: "La sesión de ubicación responde en Wi-Fi. No se puede verificar la ubicación durante el intervalo del cambio de red.")
+        } catch {
+            guard simulationSessionID == sessionID else { return }
+            simulationConnectionFailed(error, notificationSessionID: sessionID)
+        }
+    }
+
     func resumeSimulationAfterHandoffFailure() {
         guard case .failed = cellularHandoffState,
               let sessionID = simulationSessionID,
