@@ -20,6 +20,9 @@ struct MapSpoofView: View {
     @State var isCellularHandoffConfirmationPresented = false
     @State var isKeepaliveResumeConfirmationPresented = false
     @State var isRoutePlannerPresented = false
+    @State var isSavedPlacesPresented = false
+    @StateObject var savedPlaces = SavedPlacesStore()
+    @Environment(\.scenePhase) private var scenePhase
 
     private static let storedCoordinateKey = "selectedCoordinate"
     private static let defaultCoordinate = SelectedCoordinate(latitude: 48.8566, longitude: 2.3522)
@@ -44,6 +47,10 @@ struct MapSpoofView: View {
             }
             .onChange(of: model.simulationEvent) { _, event in
                 show(event)
+                if let event, let coordinate = event.coordinate,
+                   event.kind == .started || event.kind == .moved {
+                    savedPlaces.record(coordinate)
+                }
             }
             .onChange(of: model.isCellularHandoffInProgress) { _, isInProgress in
                 guard isInProgress else { return }
@@ -63,11 +70,22 @@ struct MapSpoofView: View {
                 placeSearch.cancelAll()
                 placeSearch.clearSuggestions()
             }
+            .task { openDueRoutePreview() }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { openDueRoutePreview() }
+            }
             .onDisappear {
                 searchTask?.cancel()
                 eventDismissTask?.cancel()
                 placeSearch.cancelAll()
             }
+    }
+
+    private func openDueRoutePreview() {
+        guard let route = RouteReminderStore.current, route.departure <= Date(),
+              !model.isSetupPresented, !model.isCellularStartPresented,
+              !model.isCellularHandoffInProgress, !isSavedPlacesPresented else { return }
+        isRoutePlannerPresented = true
     }
 
     private static func loadStoredCoordinate() -> SelectedCoordinate? {
