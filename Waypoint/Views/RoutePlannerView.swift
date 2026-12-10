@@ -44,6 +44,8 @@ struct RoutePlannerView: View {
     @State private var distance: Double = 0
     @State private var marker: CLLocationCoordinate2D?
     @State private var speed: Double = 5
+    @AppStorage("route.carMinimum") private var carMinimum = 30.0
+    @AppStorage("route.carMaximum") private var carMaximum = 50.0
     @State private var elapsed: Double = 0
     @State private var isPlaying = false
     @State private var isLoading = false
@@ -120,6 +122,7 @@ struct RoutePlannerView: View {
                     .onChange(of: mode) { _, _ in
                         if restoringMode { restoringMode = false } else { resetRoute() }
                     }
+                    if mode == .driving { drivingSpeedControls }
                     if let route {
                         HStack {
                             Label(String(format: "%.2f km", route.distance / 1000), systemImage: "point.topleft.down.to.point.bottomright.curvepath")
@@ -260,7 +263,7 @@ struct RoutePlannerView: View {
 
     private func schedulePreview() {
         guard route != nil, !isSaving else { return }
-        let entry = ScheduledRoute(id: UUID(), origin: origin, destination: destination, mode: mode.rawValue, departure: departure)
+        let entry = ScheduledRoute(id: UUID(), origin: origin, destination: destination, mode: mode.rawValue, departure: departure, carMinimum: carMinimum, carMaximum: carMaximum)
         isSaving = true
         Task { @MainActor in
             defer { isSaving = false }
@@ -282,6 +285,9 @@ struct RoutePlannerView: View {
         origin = entry.origin
         destination = entry.destination
         if mode != travelMode { restoringMode = true; mode = travelMode }
+        if let low = entry.carMinimum, let high = entry.carMaximum {
+            carMinimum = min(130, max(5, low)); carMaximum = min(130, max(carMinimum, high))
+        }
         departure = max(entry.departure, Date())
         if entry.departure <= Date() {
             dueEntryID = entry.id
@@ -303,7 +309,7 @@ struct RoutePlannerView: View {
         pause()
         distance = 0
         elapsed = 0
-        speed = mode.speed
+        speed = mode == .driving ? (carMinimum + carMaximum) / 2 : mode.speed
         marker = points.first?.coordinate
     }
 
@@ -355,7 +361,7 @@ struct RoutePlannerView: View {
                 let dt = min(2, max(0, Double(delta.seconds) + Double(delta.attoseconds) / 1e18))
                 elapsed += dt
                 let variation = sin(elapsed / 6) * 0.15 + sin(elapsed / 2.7) * 0.05
-                speed = mode.speed * (1 + variation)
+                speed = mode == .driving ? (carMinimum + carMaximum) / 2 : mode.speed * (1 + variation)
                 let next = min(total, distance + speed / 3.6 * dt)
                 guard let point = coordinate(at: next) else { return }
                 let target = next >= total ? destination : SelectedCoordinate(point)
