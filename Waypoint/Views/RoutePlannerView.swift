@@ -331,6 +331,8 @@ struct RoutePlannerView: View {
             var completed = false
             defer {
                 model.endRoutePlayback(id: id, completed: completed)
+                let didFinish = completed
+                Task { await RouteLiveActivity.shared.finish(completed: didFinish) }
                 isPlaying = false
                 playbackTask = nil
             }
@@ -340,6 +342,7 @@ struct RoutePlannerView: View {
                 }
                 return
             }
+            await RouteLiveActivity.shared.start(mode: mode.rawValue, total: total)
             if let dueEntryID { RouteReminderStore.cancel(dueEntryID) }
             dueEntryID = nil
             let clock = ContinuousClock()
@@ -363,6 +366,7 @@ struct RoutePlannerView: View {
                 }
                 distance = next
                 marker = target.coreLocationCoordinate
+                await RouteLiveActivity.shared.update(distance: distance, total: total, speed: speed)
                 if distance >= total { completed = true; return }
             }
         }
