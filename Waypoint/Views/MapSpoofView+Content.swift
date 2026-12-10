@@ -38,12 +38,31 @@ extension MapSpoofView {
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
+                    isSavedPlacesPresented = true
+                } label: {
+                    Image(systemName: "star")
+                }
+                .accessibilityLabel("Favoritos e historial")
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
                     model.isSetupPresented = true
                 } label: {
                     Image(systemName: model.isReady ? "checkmark.shield.fill" : "gearshape.fill")
                         .foregroundStyle(model.isReady ? .green : .primary)
                 }
                 .accessibilityLabel("Settings")
+            }
+        }
+        .sheet(isPresented: $isSavedPlacesPresented, onDismiss: { openDueRoutePreview() }) {
+            SavedPlacesView(store: savedPlaces, coordinate: selection) { coordinate in
+                select(coordinate.coreLocationCoordinate)
+                withAnimation(.easeInOut(duration: 0.35)) {
+                    cameraPosition = .region(MKCoordinateRegion(
+                        center: coordinate.coreLocationCoordinate,
+                        latitudinalMeters: 2000, longitudinalMeters: 2000
+                    ))
+                }
             }
         }
         .sheet(isPresented: $isRoutePlannerPresented) {
