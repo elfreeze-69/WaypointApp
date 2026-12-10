@@ -10,6 +10,7 @@ struct ScheduledRoute: Codable, Equatable, Identifiable {
     var carMinimum: Double? = nil
     var carMaximum: Double? = nil
     var stops: [SelectedCoordinate]? = nil
+    var automaticSpeed: Bool? = nil
 }
 
 @MainActor

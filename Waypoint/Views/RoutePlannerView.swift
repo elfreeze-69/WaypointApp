@@ -139,7 +139,7 @@ struct RoutePlannerView: View {
             }
             .interactiveDismissDisabled(isPlaying)
             .sheet(isPresented: $showPlacePicker) {
-                RoutePlacePicker(center: marker.map(SelectedCoordinate.init) ?? origin) { selection in
+                RoutePlacePicker(center: marker.map { SelectedCoordinate($0) } ?? origin) { selection in
                     selectPlace(selection)
                 }
             }
@@ -157,7 +157,7 @@ struct RoutePlannerView: View {
             .onChange(of: isPlaying) { _, playing in
                 if !playing, let next = pendingDestination {
                     pendingDestination = nil
-                    replan(to: next)
+                    replan(to: next, resume: true)
                 }
             }
             .onDisappear { pause(); lookupTask?.cancel(); saveCheckpoint() }
@@ -179,76 +179,8 @@ struct RoutePlannerView: View {
                         Button("Recuperar última ruta") { restoreCheckpoint() }
                             .buttonStyle(.borderedProminent)
                     }
-                    if showDetails {
-                    Picker("Punto", selection: $endpoint) {
-                        ForEach(Endpoint.allCases) { Text($0.rawValue).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    .disabled(isPlaying)
-                    Button {
-                        changingDestination = false
-                        showPlacePicker = true
-                    } label: { Label("Buscar o elegir favorito", systemImage: "magnifyingglass") }
-                    .buttonStyle(.bordered).disabled(isPlaying || isLoading)
-                    StopSummaryView(count: stops.count, onRemove: { if !stops.isEmpty { resetRoute(); stops.removeLast() } }).disabled(isPlaying)
-                    Picker("Transporte", selection: $mode) {
-                        ForEach(TravelMode.allCases) { mode in
-                            Label(mode.rawValue, systemImage: mode.symbol).tag(mode)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .disabled(isPlaying)
-                    .onChange(of: mode) { _, _ in
-                        if restoringMode { restoringMode = false } else { resetRoute() }
-                    }
-                    if mode == .driving {
-                        Toggle("Velocidad adaptativa", isOn: $automaticSpeed)
-                        if automaticSpeed {
-                            Text(RoutePlanningTools.band(at: distance, bands: bands)?.label ?? "Estimación según vía")
-                                .font(.caption).foregroundStyle(.secondary)
-                        } else { DrivingSpeedControls(minimum: $carMinimum, maximum: $carMaximum) }
-                    }
-                    Toggle("Aviso de llegada", isOn: $arrivalAlert)
-                    }
-                    if hasRoute {
-                        HStack {
-                            Label(String(format: "%.2f km", routeDistance / 1000), systemImage: "point.topleft.down.to.point.bottomright.curvepath")
-                            Spacer()
-                            Text(String(format: "%.1f km/h", speed))
-                                .monospacedDigit()
-                        }
-                        .font(.subheadline)
-                        ProgressView(value: distance, total: max(cumulative.last ?? 0, 1))
-                        arrivalSummary
-                        connectionSummary
-                        Button("Cambiar destino") {
-                            changingDestination = true
-                            showPlacePicker = true
-                        }.buttonStyle(.bordered).disabled(isLoading)
-                        Button("Ver recorrido completo") { frameRoute() }
-                            .buttonStyle(.bordered)
-                        if showDetails {
-                            Toggle("Llegada a una hora concreta", isOn: $useTargetArrival)
-                            if useTargetArrival {
-                                DatePicker("Llegar a las", selection: $targetArrival, in: Date()..., displayedComponents: [.date, .hourAndMinute])
-                                Text(targetArrival.timeIntervalSinceNow >= remainingSeconds
-                                    ? "Salida recomendada: " + targetArrival.addingTimeInterval(-remainingSeconds).formatted(date: .abbreviated, time: .shortened)
-                                    : "No es viable con la velocidad actual.")
-                                    .font(.caption).foregroundStyle(.secondary)
-                                Button("Usar hora de salida recomendada") {
-                                    departure = max(Date(), targetArrival.addingTimeInterval(-remainingSeconds))
-                                }.disabled(isPlaying || targetArrival.timeIntervalSinceNow <= remainingSeconds)
-                            }
-                        }
-                        HStack {
-                            Button(isPlaying ? "Pausar" : (distance > 0 && distance < (cumulative.last ?? 0) ? "Reanudar" : "Iniciar ruta")) {
-                                if isPlaying { pause() } else { play() }
-                            }
-                            .buttonStyle(.borderedProminent)
-                            Button("Reiniciar") { cancelSchedule(); resetPlayback() }
-                                .buttonStyle(.bordered).disabled(isPlaying)
-                        }
-                    }
+                    if showDetails { configurationControls }
+                    if hasRoute { playbackControls }
                     if showDetails && (hasRoute || isScheduled) {
                         DatePicker("Hora de salida", selection: $departure, in: Date()..., displayedComponents: [.date, .hourAndMinute])
                         Button(isScheduled ? "Cancelar programación" : "Programar aviso de ruta") {
@@ -292,12 +224,90 @@ struct RoutePlannerView: View {
         .modifier(RouteGlassPanel())
     }
 
+    private var configurationControls: some View {
+        VStack(spacing: 12) {
+                    Picker("Punto", selection: $endpoint) {
+                        ForEach(Endpoint.allCases) { Text($0.rawValue).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .disabled(isPlaying)
+                    Button {
+                        changingDestination = false
+                        showPlacePicker = true
+                    } label: { Label("Buscar o elegir favorito", systemImage: "magnifyingglass") }
+                    .buttonStyle(.bordered).disabled(isPlaying || isLoading)
+                    StopSummaryView(count: stops.count, onRemove: { if !stops.isEmpty { resetRoute(); stops.removeLast() } }).disabled(isPlaying)
+                    Picker("Transporte", selection: $mode) {
+                        ForEach(TravelMode.allCases) { mode in
+                            Label(mode.rawValue, systemImage: mode.symbol).tag(mode)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .disabled(isPlaying)
+                    .onChange(of: mode) { _, _ in
+                        if restoringMode { restoringMode = false } else { resetRoute() }
+                    }
+                    if mode == .driving {
+                        Toggle("Velocidad adaptativa", isOn: $automaticSpeed)
+                        if automaticSpeed {
+                            Text(RoutePlanningTools.band(at: distance, bands: bands)?.label ?? "Estimación según vía")
+                                .font(.caption).foregroundStyle(.secondary)
+                        } else { DrivingSpeedControls(minimum: $carMinimum, maximum: $carMaximum) }
+                    }
+                    Toggle("Aviso de llegada", isOn: $arrivalAlert)
+        }
+    }
+
+    private var playbackControls: some View {
+        VStack(spacing: 12) {
+                        HStack {
+                            Label(String(format: "%.2f km", routeDistance / 1000), systemImage: "point.topleft.down.to.point.bottomright.curvepath")
+                            Spacer()
+                            Text(String(format: "%.1f km/h", speed))
+                                .monospacedDigit()
+                        }
+                        .font(.subheadline)
+                        ProgressView(value: distance, total: max(cumulative.last ?? 0, 1))
+                        arrivalSummary
+                        connectionSummary
+                        Button("Cambiar destino (nueva ruta)") {
+                            changingDestination = true
+                            showPlacePicker = true
+                        }.buttonStyle(.bordered).disabled(isLoading)
+                        Button("Ver recorrido completo") { frameRoute() }
+                            .buttonStyle(.bordered)
+                        if showDetails {
+                            Toggle("Llegada a una hora concreta", isOn: $useTargetArrival)
+                            if useTargetArrival {
+                                DatePicker("Llegar a las", selection: $targetArrival, in: Date()..., displayedComponents: [.date, .hourAndMinute])
+                                Text(targetArrival.timeIntervalSinceNow >= remainingSeconds
+                                    ? "Salida recomendada: " + targetArrival.addingTimeInterval(-remainingSeconds).formatted(date: .abbreviated, time: .shortened)
+                                    : "No es viable con la velocidad actual.")
+                                    .font(.caption).foregroundStyle(.secondary)
+                                Button("Usar hora de salida recomendada") {
+                                    departure = max(Date(), targetArrival.addingTimeInterval(-remainingSeconds))
+                                }.disabled(isPlaying || targetArrival.timeIntervalSinceNow <= remainingSeconds)
+                            }
+                        }
+                        HStack {
+                            Button(isPlaying ? "Pausar" : (distance > 0 && distance < (cumulative.last ?? 0) ? "Reanudar" : "Iniciar ruta")) {
+                                if isPlaying { pause() } else { play() }
+                            }
+                            .buttonStyle(.borderedProminent)
+                            Button("Reiniciar") { cancelSchedule(); resetPlayback(); saveCheckpoint() }
+                                .buttonStyle(.bordered).disabled(isPlaying)
+                        }
+        }
+    }
+
     private var arrivalSummary: some View {
         HStack {
             VStack(alignment: .leading) {
                 Text("Llegada estimada").font(.caption)
-                Text(Date().addingTimeInterval(remainingSeconds), style: .time)
-                    .font(.title2.weight(.semibold))
+                TimelineView(.periodic(from: .now, by: 15)) { context in
+                    Text(context.date.addingTimeInterval(remainingSeconds), style: .time)
+                        .font(.title2.weight(.semibold))
+                }
             }
             Spacer()
             VStack(alignment: .trailing) {

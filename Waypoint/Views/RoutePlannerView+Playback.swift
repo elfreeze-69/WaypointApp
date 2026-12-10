@@ -51,6 +51,7 @@ extension RoutePlannerView {
                 }
             } catch {
                 guard !Task.isCancelled, requestID == id else { return }
+                autoPlayAfterCalculation = false
                 self.error = "No se pudo calcular la ruta: " + error.localizedDescription
             }
         }
@@ -62,7 +63,7 @@ extension RoutePlannerView {
     }
     func schedulePreview() {
         guard hasRoute, !isSaving else { return }
-        let entry = ScheduledRoute(id: UUID(), origin: origin, destination: destination, mode: mode.rawValue, departure: departure, carMinimum: carMinimum, carMaximum: carMaximum, stops: stops)
+        let entry = ScheduledRoute(id: UUID(), origin: origin, destination: destination, mode: mode.rawValue, departure: departure, carMinimum: carMinimum, carMaximum: carMaximum, stops: stops, automaticSpeed: automaticSpeed)
         isSaving = true
         Task { @MainActor in
             defer { isSaving = false }
@@ -79,7 +80,12 @@ extension RoutePlannerView {
         guard let entry = RouteReminderStore.current,
               let travelMode = TravelMode(rawValue: entry.mode) else { return }
         if dueEntryID == entry.id && isLoading { return }
-        if checkpointAvailable && !hasRoute && entry.departure > Date() { return }
+        if checkpointAvailable && !hasRoute && entry.departure > Date() {
+            scheduledID = entry.id
+            isScheduled = true
+            departure = entry.departure
+            return
+        }
         if scheduledID == entry.id, entry.departure > Date() { return }
         origin = entry.origin
         destination = entry.destination
@@ -88,6 +94,7 @@ extension RoutePlannerView {
         if let low = entry.carMinimum, let high = entry.carMaximum {
             carMinimum = min(130, max(5, low)); carMaximum = min(130, max(carMinimum, high))
         }
+        if let automatic = entry.automaticSpeed { automaticSpeed = automatic }
         departure = max(entry.departure, Date())
         if entry.departure <= Date() {
             dueEntryID = entry.id
@@ -229,13 +236,14 @@ extension RoutePlannerView {
         camera = .region(MKCoordinateRegion(center: selection.coreLocationCoordinate, latitudinalMeters: 3000, longitudinalMeters: 3000))
     }
 
-    func replan(to selection: SelectedCoordinate) {
+    func replan(to selection: SelectedCoordinate, resume: Bool = false) {
         guard !isPlaying else { return }
-        let current = marker.map(SelectedCoordinate.init) ?? origin
+        let current = marker.map { SelectedCoordinate($0) } ?? origin
         cancelSchedule()
         origin = current
         destination = selection
         stops = []
+        autoPlayAfterCalculation = resume
         calculate()
     }
 
