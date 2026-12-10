@@ -9,7 +9,7 @@ on:
         default: false
         type: boolean
   push:
-    branches: [main]
+    branches: [main, feature/route-planner]
   pull_request:
     branches: [main]
 
@@ -86,7 +86,7 @@ jobs:
     name: publish release
     needs: build
     if: >-
-      github.ref == 'refs/heads/main' &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/route-planner') &&
       (
         (github.event_name == 'push' &&
           startsWith(github.event.head_commit.message, 'chore(release): publish Waypoint ')) ||
@@ -113,50 +113,33 @@ jobs:
 
           version="$(awk -F'"' '/MARKETING_VERSION:/ { print $2; exit }' project.yml)"
           test -n "$version"
-
           tag="v$version"
           asset="Waypoint-iOS26-unsigned.ipa"
           mv Waypoint-unsigned.ipa "$asset"
+          cp website/public/waypoint-icon.png waypoint-icon.png
 
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Version $tag already published; increment MARKETING_VERSION before releasing."
+            exit 1
+          fi
+
+          export VERSION="$version" ASSET="$asset"
+          python3 scripts/generate-sidestore-source.py
           checksum="$(sha256sum "$asset" | awk '{ print $1 }')"
-          notes="$(mktemp)"
           printf '%s\n' \
             "## Waypoint $version" \
             "" \
-            "Unsigned Waypoint IPA. Sign it with a compatible iOS signing method before installation; SideStore is supported but optional." \
+            "- Rutas en segundo plano (requiere Background Keepalive; sujeto a iOS)." \
+            "- Actualizador integrado con SideStore." \
+            "- Fuente de actualizaciones de Waypoint para SideStore." \
+            "- Smart Switch y Live Activities." \
             "" \
-            "### Included" \
+            "Instala el IPA mediante SideStore. No requiere eliminar la app anterior." \
             "" \
-            "- Map search with place and address suggestions" \
-            "- Tap or drag the pin, then start, move, or stop the simulated location" \
-            "- Guided pairing and developer-support setup" \
-            "- Wi-Fi start and guided mobile-data handoff" \
-            "- Optional disconnect notifications and background keepalive" \
-            "" \
-            "### Install" \
-            "" \
-            "1. Download $asset below." \
-            "2. Sign and install it with SideStore, AltStore Classic/AltServer, or another compatible method." \
-            "3. Follow the first-time setup guide: https://raph559.github.io/WaypointApp/#setup" \
-            "" \
-            "> [!NOTE]" \
-            "> Starting on mobile data uses Waypoint's guided Airplane Mode handoff while Wi-Fi stays off." \
-            "" \
-            "Waypoint uses Apple's software-simulated developer location. Apps can detect or reject simulated locations." \
-            "" \
-            "SHA-256: $checksum" \
-            > "$notes"
+            "SHA-256: $checksum" > release-notes.md
 
-          if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" "$asset" --clobber
-            gh release edit "$tag" \
-              --title "Waypoint $version" \
-              --notes-file "$notes" \
-              --latest
-          else
-            gh release create "$tag" "$asset" \
-              --target "$GITHUB_SHA" \
-              --title "Waypoint $version" \
-              --notes-file "$notes" \
-              --latest
-          fi
+          gh release create "$tag" "$asset" waypoint-source.json waypoint-icon.png \
+            --target "$GITHUB_SHA" \
+            --title "Waypoint $version" \
+            --notes-file release-notes.md \
+            --latest
