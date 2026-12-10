@@ -80,7 +80,15 @@ extension MapSpoofView {
                     .font(.caption).foregroundStyle(.secondary)
             }
             if pathMonitor.activeConnection == .wifi {
-                Text("Red Wi-Fi detectada. Si la sesión está en pausa, utiliza Reanudar para verificarla.")
+                Button {
+                    Task { await model.verifyWiFiTransition() }
+                } label: {
+                    Label("Verificar conexión Wi-Fi", systemImage: "wifi")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .disabled(model.isChangingSimulation || model.isCellularHandoffInProgress || model.isCellularLaunchRunning)
+                Text("Comprueba la sesión de desarrollo. No garantiza que la ubicación no haya cambiado durante la transición.")
                     .font(.caption).foregroundStyle(.secondary)
             } else {
                 Text("Conéctate a Wi-Fi desde el Centro de control. iOS no permite a Waypoint activar o desactivar las radios directamente.")
