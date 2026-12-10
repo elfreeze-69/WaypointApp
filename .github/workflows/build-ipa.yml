@@ -32,11 +32,16 @@ jobs:
         with:
           xcode-version: "26.0.1"
 
-      - name: Install iOS 26 platform
+      - name: Verify iPhoneOS SDK
         run: |
           sudo xcodebuild -runFirstLaunch
-          xcodebuild -downloadPlatform iOS
+          if ! xcrun --sdk iphoneos --show-sdk-path >/dev/null 2>&1; then
+            xcodebuild -downloadPlatform iOS
+          fi
+          sdk="$(xcrun --sdk iphoneos --show-sdk-path)"
+          test -d "$sdk"
           xcodebuild -showsdks
+          xcrun --sdk iphoneos --show-sdk-version
 
       - name: Install XcodeGen
         run: brew install xcodegen
