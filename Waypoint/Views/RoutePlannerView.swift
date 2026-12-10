@@ -54,7 +54,6 @@ struct RoutePlannerView: View {
     @State private var isPlaying = false
     @State private var isLoading = false
     @State private var error: String?
-    @State private var request: MKDirections?
     @State private var lookupTask: Task<Void, Never>?
     @State private var playbackTask: Task<Void, Never>?
     @State private var requestID = UUID()
@@ -203,7 +202,7 @@ struct RoutePlannerView: View {
                 if phase == .active { restoreSchedule() }
                 else { pause() }
             }
-            .onDisappear { pause(); lookupTask?.cancel(); request?.cancel() }
+            .onDisappear { pause(); lookupTask?.cancel() }
         }
     }
 
@@ -230,7 +229,7 @@ struct RoutePlannerView: View {
         requestID = id
         isLoading = true
         lookupTask = Task { @MainActor in
-            defer { if requestID == id { isLoading = false; request = nil } }
+            defer { if requestID == id { isLoading = false } }
             do {
                 let result = try await MultiStopDirections.calculate(waypoints: waypoints, transport: input.transportType)
                 guard !Task.isCancelled, requestID == id else { return }
