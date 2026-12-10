@@ -18,6 +18,7 @@ permissions:
 
 jobs:
   build:
+    if: github.event_name != 'push' || github.event.head_commit.message != 'chore(release): publish verified Waypoint 1.0.7'
     runs-on: macos-26-intel
 
     steps:
@@ -152,6 +153,75 @@ jobs:
 
           gh release create "$tag" "$asset" waypoint-source.json waypoint-icon.png \
             --target "$GITHUB_SHA" \
+            --title "Waypoint $version" \
+            --notes-file release-notes.md \
+            --latest
+
+  publish_verified:
+    name: Publish verified 1.0.7 artifact
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feature/route-planner' && github.event.head_commit.message == 'chore(release): publish verified Waypoint 1.0.7'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    env:
+      VERIFIED_SHA: "794dd5e38acdc05ce507f06792d2d017ba2f6494"
+      VERIFIED_RUN: "48661413049"
+    steps:
+      - name: Check out verified source
+        uses: actions/checkout@v4
+        with:
+          ref: "794dd5e38acdc05ce507f06792d2d017ba2f6494"
+
+      - name: Verify completed build and download its artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$VERIFIED_RUN" > verified-run.json
+          jq -e --arg sha "$VERIFIED_SHA" '.status == "completed" and .conclusion == "success" and .head_sha == $sha and .event == "push"' verified-run.json >/dev/null
+          gh run download "$VERIFIED_RUN" --repo "$GITHUB_REPOSITORY" --name Waypoint-unsigned-ipa
+          test -s Waypoint-unsigned.ipa
+          python3 -c 'import zipfile, plistlib; z=zipfile.ZipFile("Waypoint-unsigned.ipa"); p=plistlib.loads(z.read("Payload/Waypoint.app/Info.plist")); assert p["CFBundleShortVersionString"]=="1.0.7" and p["CFBundleVersion"]=="15"; assert "WaypointGlass" in p["CFBundleIcons"]["CFBundleAlternateIcons"]; assert "Payload/Waypoint.app/WaypointGlass60x60@3x.png" in z.namelist()'
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          version="$(awk -F'"' '/MARKETING_VERSION:/ { print $2; exit }' project.yml)"
+          test -n "$version"
+          tag="v$version"
+          asset="Waypoint-iOS26-unsigned.ipa"
+          mv Waypoint-unsigned.ipa "$asset"
+          cp website/public/waypoint-icon.png waypoint-icon.png
+
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Version $tag already published; increment MARKETING_VERSION before releasing."
+            exit 1
+          fi
+
+          export VERSION="$version" ASSET="$asset"
+          python3 scripts/generate-sidestore-source.py
+          python3 -c 'import json; p="waypoint-source.json"; d=json.load(open(p)); d["apps"][0]["versions"][0]["localizedDescription"]="Planificador mejorado, velocidad adaptativa estimada, recuperación de rutas y selector de iconos Liquid Glass."; open(p,"w").write(json.dumps(d,ensure_ascii=False,indent=2)+"\n")'
+          checksum="$(sha256sum "$asset" | awk '{ print $1 }')"
+          printf '%s\n' \
+            "## Waypoint $version" \
+            "" \
+            "- Rutas en segundo plano (requiere Background Keepalive; sujeto a iOS)." \
+            "- Actualizador integrado con SideStore." \
+            "- Fuente de actualizaciones de Waypoint para SideStore." \
+            "- Smart Switch y Live Activities." \
+            "- Planificador con velocidad adaptativa estimada, favoritos, vista previa, ETA, avisos y recuperación de rutas." \
+            "- Selector de iconos Original y Liquid Glass en Ajustes." \
+            "" \
+            "Instala el IPA mediante SideStore. No requiere eliminar la app anterior." \
+            "" \
+            "SHA-256: $checksum" > release-notes.md
+
+          gh release create "$tag" "$asset" waypoint-source.json waypoint-icon.png \
+            --target "$VERIFIED_SHA" \
             --title "Waypoint $version" \
             --notes-file release-notes.md \
             --latest
