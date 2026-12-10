@@ -19,6 +19,7 @@ struct MapSpoofView: View {
     @State var eventDismissTask: Task<Void, Never>?
     @State var isCellularHandoffConfirmationPresented = false
     @State var isKeepaliveResumeConfirmationPresented = false
+    @State var isRoutePlannerPresented = false
 
     private static let storedCoordinateKey = "selectedCoordinate"
     private static let defaultCoordinate = SelectedCoordinate(latitude: 48.8566, longitude: 2.3522)
