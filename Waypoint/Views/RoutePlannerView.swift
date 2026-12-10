@@ -172,6 +172,10 @@ struct RoutePlannerView: View {
                     .disabled(isLoading || isPlaying || (origin == destination && stops.isEmpty))
                     Text("Modo de desarrollador: la ruta modifica la ubicación simulada del dispositivo. Al terminar mantiene el destino; usa Stop para restaurar el GPS real.")
                         .font(.caption2).foregroundStyle(.secondary)
+                    if isPlaying {
+                        Text(model.backgroundKeepAliveEnabled ? "Puedes cambiar de aplicación. No fuerces el cierre de Waypoint; iOS puede suspender la ruta." : "Activa Background Keepalive para continuar al cambiar de aplicación.")
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }
                 }
                 .padding()
                 .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24))
@@ -194,8 +198,7 @@ struct RoutePlannerView: View {
                 }
             }
             .onChange(of: scenePhase) { _, phase in
-                if phase == .active { restoreSchedule() }
-                else { pause() }
+                if phase == .active, !isPlaying { restoreSchedule() }
             }
             .onDisappear { pause(); lookupTask?.cancel() }
         }
@@ -346,9 +349,9 @@ struct RoutePlannerView: View {
             dueEntryID = nil
             let clock = ContinuousClock()
             var previous = clock.now
-            while !Task.isCancelled && scenePhase == .active {
+            while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(1)) } catch { return }
-                guard !Task.isCancelled, scenePhase == .active else { return }
+                guard !Task.isCancelled else { return }
                 let now = clock.now
                 let delta = previous.duration(to: now).components
                 previous = now
