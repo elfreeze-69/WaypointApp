@@ -169,7 +169,7 @@ struct RoutePlannerView: View {
                         }
                     }
                     .buttonStyle(.borderedProminent)
-                    .disabled(isLoading || isPlaying || origin == destination)
+                    .disabled(isLoading || isPlaying || (origin == destination && stops.isEmpty))
                     Text("Modo de desarrollador: la ruta modifica la ubicación simulada del dispositivo. Al terminar mantiene el destino; usa Stop para restaurar el GPS real.")
                         .font(.caption2).foregroundStyle(.secondary)
                 }
@@ -308,8 +308,7 @@ struct RoutePlannerView: View {
         pause()
         requestID = UUID()
         lookupTask?.cancel()
-        request?.cancel()
-        request = nil
+
         isLoading = false
         error = nil
         route = nil
