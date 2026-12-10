@@ -108,6 +108,19 @@ struct SetupView: View {
                 Text("Helps maintain the spoof when you switch apps. Uses more battery.")
             }
 
+            Section("Herramientas") {
+                NavigationLink {
+                    DiagnosticsView().environmentObject(model)
+                } label: {
+                    Label("Centro de diagnóstico", systemImage: "stethoscope")
+                }
+                NavigationLink {
+                    UpdatesView()
+                } label: {
+                    Label("Actualizaciones", systemImage: "arrow.down.circle")
+                }
+            }
+
             Section {
                 Button("Reset Support Files", role: .destructive) {
                     model.resetDeveloperImage()
