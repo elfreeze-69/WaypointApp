@@ -1,6 +1,5 @@
 import MapKit
 import SwiftUI
-
 /// Developer location route playback with a stationary destination.
 @MainActor
 struct RoutePlannerView: View {
@@ -24,14 +23,12 @@ struct RoutePlannerView: View {
             }
         }
     }
-
     enum Endpoint: String, CaseIterable, Identifiable {
         case origin = "Origen"
         case destination = "Destino"
         case stop = "Parada"
         var id: String { rawValue }
     }
-
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var model: AppModel
     @State private var origin: SelectedCoordinate
@@ -65,7 +62,6 @@ struct RoutePlannerView: View {
     @State private var dueEntryID: UUID?
     @State private var scheduledID: UUID?
     @Environment(\.scenePhase) private var scenePhase
-
     init(origin: SelectedCoordinate, destination: SelectedCoordinate) {
         _origin = State(initialValue: origin)
         _destination = State(initialValue: destination)
@@ -74,7 +70,6 @@ struct RoutePlannerView: View {
             latitudinalMeters: 3000, longitudinalMeters: 3000
         )))
     }
-
     var body: some View {
         NavigationStack {
             VStack(spacing: 12) {
@@ -205,14 +200,11 @@ struct RoutePlannerView: View {
             .onDisappear { pause(); lookupTask?.cancel() }
         }
     }
-
     private func calculate() {
         let shouldPlay = autoPlayAfterCalculation
         resetRoute()
         autoPlayAfterCalculation = shouldPlay
         let input = MKDirections.Request()
-        input.source = MKMapItem(placemark: MKPlacemark(coordinate: origin.coreLocationCoordinate))
-        input.destination = MKMapItem(placemark: MKPlacemark(coordinate: destination.coreLocationCoordinate))
         switch mode {
         case .walking: input.transportType = .walking
         case .driving: input.transportType = .automobile
@@ -258,13 +250,11 @@ struct RoutePlannerView: View {
             }
         }
     }
-
     private func cancelSchedule() {
         if let scheduledID { RouteReminderStore.cancel(scheduledID) }
         scheduledID = nil
         isScheduled = false
     }
-
     private func schedulePreview() {
         guard route != nil, !isSaving else { return }
         let entry = ScheduledRoute(id: UUID(), origin: origin, destination: destination, mode: mode.rawValue, departure: departure, carMinimum: carMinimum, carMaximum: carMaximum, stops: stops)
@@ -280,7 +270,6 @@ struct RoutePlannerView: View {
             }
         }
     }
-
     private func restoreSchedule() {
         guard let entry = RouteReminderStore.current,
               let travelMode = TravelMode(rawValue: entry.mode) else { return }
@@ -305,11 +294,9 @@ struct RoutePlannerView: View {
             isScheduled = true
         }
     }
-
     private func pause() {
         playbackTask?.cancel()
     }
-
     private func resetPlayback() {
         pause()
         distance = 0
@@ -317,7 +304,6 @@ struct RoutePlannerView: View {
         speed = mode == .driving ? (carMinimum + carMaximum) / 2 : mode.speed
         marker = points.first?.coordinate
     }
-
     private func resetRoute() {
         pause()
         requestID = UUID()
@@ -333,7 +319,6 @@ struct RoutePlannerView: View {
         cumulative = []
         resetPlayback()
     }
-
     private func play() {
         guard !isPlaying, scenePhase == .active,
               let total = cumulative.last, total > 0 else { return }
@@ -382,7 +367,6 @@ struct RoutePlannerView: View {
             }
         }
     }
-
     private func coordinate(at meters: Double) -> CLLocationCoordinate2D? {
         guard points.count > 1, cumulative.count == points.count else { return nil }
         if meters <= 0 { return points.first?.coordinate }
