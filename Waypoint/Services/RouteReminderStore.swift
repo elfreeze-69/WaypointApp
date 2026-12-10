@@ -29,7 +29,7 @@ enum RouteReminderStore {
         }
         let content = UNMutableNotificationContent()
         content.title = "Ruta programada"
-        content.body = "Abre Waypoint para iniciar la vista previa de tu ruta."
+        content.body = "Abre Waypoint para iniciar tu ruta de prueba de ubicación."
         content.sound = .default
         let request = UNNotificationRequest(
             identifier: prefix + route.id.uuidString,
