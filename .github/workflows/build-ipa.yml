@@ -32,6 +32,12 @@ jobs:
         with:
           xcode-version: "26.0.1"
 
+      - name: Install iOS 26 platform
+        run: |
+          sudo xcodebuild -runFirstLaunch
+          xcodebuild -downloadPlatform iOS
+          xcodebuild -showsdks
+
       - name: Install XcodeGen
         run: brew install xcodegen
 
