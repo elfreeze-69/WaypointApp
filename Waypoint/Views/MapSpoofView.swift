@@ -81,7 +81,7 @@ struct MapSpoofView: View {
             }
     }
 
-    private func openDueRoutePreview() {
+    func openDueRoutePreview() {
         guard let route = RouteReminderStore.current, route.departure <= Date(),
               !model.isSetupPresented, !model.isCellularStartPresented,
               !model.isCellularHandoffInProgress, !isSavedPlacesPresented else { return }
