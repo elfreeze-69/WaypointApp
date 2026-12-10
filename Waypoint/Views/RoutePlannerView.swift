@@ -122,7 +122,7 @@ struct RoutePlannerView: View {
                     .onChange(of: mode) { _, _ in
                         if restoringMode { restoringMode = false } else { resetRoute() }
                     }
-                    if mode == .driving { drivingSpeedControls }
+                    if mode == .driving { DrivingSpeedControls(minimum: $carMinimum, maximum: $carMaximum) }
                     if let route {
                         HStack {
                             Label(String(format: "%.2f km", route.distance / 1000), systemImage: "point.topleft.down.to.point.bottomright.curvepath")
@@ -361,7 +361,7 @@ struct RoutePlannerView: View {
                 let dt = min(2, max(0, Double(delta.seconds) + Double(delta.attoseconds) / 1e18))
                 elapsed += dt
                 let variation = sin(elapsed / 6) * 0.15 + sin(elapsed / 2.7) * 0.05
-                speed = mode == .driving ? (carMinimum + carMaximum) / 2 : mode.speed * (1 + variation)
+                speed = mode == .driving ? (carMinimum + carMaximum) / 2 + (carMaximum - carMinimum) / 2 * min(1, max(-1, variation * 5)) : mode.speed * (1 + variation)
                 let next = min(total, distance + speed / 3.6 * dt)
                 guard let point = coordinate(at: next) else { return }
                 let target = next >= total ? destination : SelectedCoordinate(point)
