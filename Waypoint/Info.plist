@@ -31,6 +31,21 @@
 			<key>UIPrerenderedIcon</key>
 			<false/>
 		</dict>
+		<key>CFBundleAlternateIcons</key>
+		<dict>
+			<key>WaypointGlass</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>WaypointGlass20x20</string>
+					<string>WaypointGlass29x29</string>
+					<string>WaypointGlass40x40</string>
+					<string>WaypointGlass60x60</string>
+				</array>
+				<key>UIPrerenderedIcon</key>
+				<false/>
+			</dict>
+		</dict>
 	</dict>
 	<key>CFBundleIcons~ipad</key>
 	<dict>
@@ -46,6 +61,22 @@
 			</array>
 			<key>UIPrerenderedIcon</key>
 			<false/>
+		</dict>
+		<key>CFBundleAlternateIcons</key>
+		<dict>
+			<key>WaypointGlass</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>WaypointGlass20x20</string>
+					<string>WaypointGlass29x29</string>
+					<string>WaypointGlass40x40</string>
+					<string>WaypointGlass76x76</string>
+					<string>WaypointGlass83.5x83.5</string>
+				</array>
+				<key>UIPrerenderedIcon</key>
+				<false/>
+			</dict>
 		</dict>
 	</dict>
 	<key>CFBundleInfoDictionaryVersion</key>

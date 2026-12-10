@@ -31,7 +31,7 @@ targets:
       base:
         CODE_SIGN_STYLE: Automatic
         CODE_SIGN_ENTITLEMENTS: Waypoint/Waypoint.entitlements
-        CURRENT_PROJECT_VERSION: 14
+        CURRENT_PROJECT_VERSION: 15
         DEVELOPMENT_TEAM: ""
         GENERATE_INFOPLIST_FILE: NO
         INFOPLIST_FILE: Waypoint/Info.plist
@@ -61,6 +61,6 @@ targets:
         GENERATE_INFOPLIST_FILE: NO
         INFOPLIST_FILE: WaypointWidgets/Info.plist
         MARKETING_VERSION: "1.0.7"
-        CURRENT_PROJECT_VERSION: 14
+        CURRENT_PROJECT_VERSION: 15
         SKIP_INSTALL: YES
         APPLICATION_EXTENSION_API_ONLY: YES

@@ -108,6 +108,14 @@ struct SetupView: View {
                 Text("Helps maintain the spoof when you switch apps. Uses more battery.")
             }
 
+            Section("Apariencia") {
+                NavigationLink {
+                    AppIconPickerView()
+                } label: {
+                    Label("Icono de la aplicación", systemImage: "app.dashed")
+                }
+            }
+
             Section("Herramientas") {
                 NavigationLink {
                     DiagnosticsView().environmentObject(model)

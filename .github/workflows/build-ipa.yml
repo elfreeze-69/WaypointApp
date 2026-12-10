@@ -50,6 +50,9 @@ jobs:
           LC_ALL=C grep -a -q '_location_simulation_set' Vendor/idevice/libidevice_ffi.a
           LC_ALL=C grep -a -q '_location_simulation_clear' Vendor/idevice/libidevice_ffi.a
 
+      - name: Generate alternate icon resources
+        run: bash scripts/generate-alternate-icons.sh
+
       - name: Generate Xcode project
         run: xcodegen generate
 
@@ -70,6 +73,10 @@ jobs:
       - name: Package IPA
         run: |
           test -d build/Waypoint.xcarchive/Products/Applications/Waypoint.app
+          app="build/Waypoint.xcarchive/Products/Applications/Waypoint.app"
+          test -s "$app/WaypointGlass60x60@2x.png"
+          test -s "$app/WaypointGlass60x60@3x.png"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIcons:CFBundleAlternateIcons:WaypointGlass:CFBundleIconFiles' "$app/Info.plist"
           rm -rf Payload
           mkdir -p Payload
           ditto build/Waypoint.xcarchive/Products/Applications/Waypoint.app Payload/Waypoint.app
