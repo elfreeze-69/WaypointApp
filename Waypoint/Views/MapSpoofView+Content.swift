@@ -28,8 +28,8 @@ extension MapSpoofView {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
-                NavigationLink {
-                    RoutePlannerView(origin: model.simulatedCoordinate ?? selection, destination: selection)
+                Button {
+                    isRoutePlannerPresented = true
                 } label: {
                     Image(systemName: "map")
                 }
@@ -45,6 +45,9 @@ extension MapSpoofView {
                 }
                 .accessibilityLabel("Settings")
             }
+        }
+        .sheet(isPresented: $isRoutePlannerPresented) {
+            RoutePlannerView(origin: model.simulatedCoordinate ?? selection, destination: selection)
         }
         .sheet(isPresented: $model.isCellularStartPresented) {
             CellularStartView()
