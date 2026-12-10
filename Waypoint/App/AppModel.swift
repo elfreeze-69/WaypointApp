@@ -41,6 +41,7 @@ final class AppModel: ObservableObject {
     let bridge = DeviceBridge()
     private let feedbackGenerator = UINotificationFeedbackGenerator()
     var resendTask: Task<Void, Never>?
+    var routePlaybackID: UUID?
     var cellularHandoffTask: Task<Void, Never>?
     var cellularHandoffOperationID: UUID?
     var cellularLaunchTask: Task<Void, Never>?
