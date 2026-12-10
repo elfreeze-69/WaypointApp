@@ -67,6 +67,7 @@ extension MapSpoofView {
         }
         .sheet(isPresented: $isRoutePlannerPresented) {
             RoutePlannerView(origin: model.simulatedCoordinate ?? selection, destination: selection)
+                .environmentObject(model)
         }
         .sheet(isPresented: $model.isCellularStartPresented) {
             CellularStartView()
