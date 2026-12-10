@@ -354,7 +354,8 @@ struct RoutePlannerView: View {
                 previous = now
                 let dt = min(2, max(0, Double(delta.seconds) + Double(delta.attoseconds) / 1e18))
                 elapsed += dt
-                speed = mode.speed
+                let variation = sin(elapsed / 6) * 0.15 + sin(elapsed / 2.7) * 0.05
+                speed = mode.speed * (1 + variation)
                 let next = min(total, distance + speed / 3.6 * dt)
                 guard let point = coordinate(at: next) else { return }
                 let target = next >= total ? destination : SelectedCoordinate(point)
