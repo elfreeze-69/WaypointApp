@@ -1,7 +1,7 @@
 import MapKit
 import SwiftUI
 
-/// A route preview that never writes to the device's simulated GPS.
+/// Developer location route playback with a stationary destination.
 @MainActor
 struct RoutePlannerView: View {
     enum TravelMode: String, CaseIterable, Identifiable {
@@ -32,6 +32,7 @@ struct RoutePlannerView: View {
     }
 
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var model: AppModel
     @State private var origin: SelectedCoordinate
     @State private var destination: SelectedCoordinate
     @State private var endpoint: Endpoint = .destination
@@ -80,7 +81,7 @@ struct RoutePlannerView: View {
                             MapPolyline(route.polyline).stroke(.blue, lineWidth: 5)
                         }
                         if let marker {
-                            Annotation("Vista previa", coordinate: marker) {
+                            Annotation("Ubicación de ruta", coordinate: marker) {
                                 Image(systemName: mode.symbol)
                                     .font(.headline)
                                     .foregroundStyle(.white)
@@ -91,7 +92,7 @@ struct RoutePlannerView: View {
                     }
                     .mapStyle(.standard(elevation: .realistic))
                     .onTapGesture { point in
-                        guard let coordinate = proxy.convert(point, from: .local),
+                        guard !isPlaying, let coordinate = proxy.convert(point, from: .local),
                               CLLocationCoordinate2DIsValid(coordinate) else { return }
                         resetRoute()
                         if endpoint == .origin {
@@ -115,6 +116,7 @@ struct RoutePlannerView: View {
                         }
                     }
                     .pickerStyle(.segmented)
+                    .disabled(isPlaying)
                     .onChange(of: mode) { _, _ in
                         if restoringMode { restoringMode = false } else { resetRoute() }
                     }
@@ -128,13 +130,12 @@ struct RoutePlannerView: View {
                         .font(.subheadline)
                         ProgressView(value: distance, total: max(cumulative.last ?? 0, 1))
                         HStack {
-                            Button(isPlaying ? "Pausar" : "Reproducir") {
-                                cancelSchedule()
+                            Button(isPlaying ? "Pausar" : "Iniciar ruta") {
                                 if isPlaying { pause() } else { play() }
                             }
                             .buttonStyle(.borderedProminent)
                             Button("Reiniciar") { cancelSchedule(); resetPlayback() }
-                                .buttonStyle(.bordered)
+                                .buttonStyle(.bordered).disabled(isPlaying)
                         }
                     }
                     if route != nil || isScheduled {
@@ -142,10 +143,10 @@ struct RoutePlannerView: View {
                         Button(isScheduled ? "Cancelar programación" : "Programar aviso de ruta") {
                             if isScheduled { cancelSchedule() } else { schedulePreview() }
                         }
-                        .disabled(isSaving)
+                        .disabled(isSaving || isPlaying)
                         .buttonStyle(.bordered)
                         if isScheduled {
-                            Text("Te avisaremos a la hora indicada. Abre Waypoint para reproducir la vista previa.")
+                            Text("Te avisaremos a la hora indicada. Abre Waypoint para iniciar la ruta si la sesión está disponible.")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     }
@@ -163,8 +164,8 @@ struct RoutePlannerView: View {
                         }
                     }
                     .buttonStyle(.borderedProminent)
-                    .disabled(isLoading || origin == destination)
-                    Text("Vista previa de ruta. No modifica la ubicación del dispositivo.")
+                    .disabled(isLoading || isPlaying || origin == destination)
+                    Text("Modo de desarrollador: la ruta modifica la ubicación simulada del dispositivo. Al terminar mantiene el destino; usa Stop para restaurar el GPS real.")
                         .font(.caption2).foregroundStyle(.secondary)
                 }
                 .padding()
@@ -176,13 +177,15 @@ struct RoutePlannerView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cerrar") { dismiss() }
+                    .disabled(isPlaying)
                 }
             }
+            .interactiveDismissDisabled(isPlaying)
             .task { restoreSchedule() }
             .task {
                 while !Task.isCancelled {
                     do { try await Task.sleep(for: .seconds(1)) } catch { return }
-                    if scenePhase == .active, isScheduled { restoreSchedule() }
+                    if scenePhase == .active, isScheduled, !isPlaying { restoreSchedule() }
                 }
             }
             .onChange(of: scenePhase) { _, phase in
@@ -240,8 +243,6 @@ struct RoutePlannerView: View {
                 camera = .rect(line.boundingMapRect.insetBy(dx: -line.boundingMapRect.width * 0.18 - 100, dy: -line.boundingMapRect.height * 0.18 - 100))
                 if autoPlayAfterCalculation {
                     autoPlayAfterCalculation = false
-                    if let dueEntryID { RouteReminderStore.cancel(dueEntryID) }
-                    dueEntryID = nil
                     play()
                 }
             } catch {
@@ -296,8 +297,6 @@ struct RoutePlannerView: View {
 
     private func pause() {
         playbackTask?.cancel()
-        playbackTask = nil
-        isPlaying = false
     }
 
     private func resetPlayback() {
@@ -323,26 +322,49 @@ struct RoutePlannerView: View {
     }
 
     private func play() {
-        guard let total = cumulative.last, total > 0 else { return }
+        guard !isPlaying, scenePhase == .active,
+              let total = cumulative.last, total > 0 else { return }
         if distance >= total { resetPlayback() }
-        pause()
+        guard let start = coordinate(at: distance) else { return }
+        let id = UUID()
         isPlaying = true
+        error = nil
         playbackTask = Task { @MainActor in
+            var completed = false
+            defer {
+                model.endRoutePlayback(id: id, completed: completed)
+                isPlaying = false
+                playbackTask = nil
+            }
+            guard await model.beginRoutePlayback(id: id, at: SelectedCoordinate(start)) else {
+                if !Task.isCancelled {
+                    error = "No se pudo iniciar. Activa una sesión de Waypoint y comprueba la conexión."
+                }
+                return
+            }
+            if let dueEntryID { RouteReminderStore.cancel(dueEntryID) }
+            dueEntryID = nil
             let clock = ContinuousClock()
             var previous = clock.now
-            while !Task.isCancelled {
-                do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
-                guard !Task.isCancelled else { return }
+            while !Task.isCancelled && scenePhase == .active {
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                guard !Task.isCancelled, scenePhase == .active else { return }
                 let now = clock.now
                 let delta = previous.duration(to: now).components
                 previous = now
-                let dt = min(1, max(0, Double(delta.seconds) + Double(delta.attoseconds) / 1e18))
+                let dt = min(2, max(0, Double(delta.seconds) + Double(delta.attoseconds) / 1e18))
                 elapsed += dt
-                // Smooth variation for visual playback, not navigation or GPS output.
-                speed = mode.speed * (1 + 0.15 * sin(elapsed / 6) + 0.05 * sin(elapsed / 2.7))
-                distance = min(total, distance + speed / 3.6 * dt)
-                marker = coordinate(at: distance)
-                if distance >= total { pause(); return }
+                speed = mode.speed
+                let next = min(total, distance + speed / 3.6 * dt)
+                guard let point = coordinate(at: next) else { return }
+                let target = next >= total ? destination : SelectedCoordinate(point)
+                guard await model.writeRoutePoint(target, id: id) else {
+                    if !Task.isCancelled { error = "Ruta interrumpida. Verifica la conexión antes de continuar." }
+                    return
+                }
+                distance = next
+                marker = target.coreLocationCoordinate
+                if distance >= total { completed = true; return }
             }
         }
     }
