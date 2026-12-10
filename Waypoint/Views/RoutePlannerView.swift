@@ -55,6 +55,8 @@ struct RoutePlannerView: View {
     @State private var isScheduled = false
     @State private var isSaving = false
     @State private var autoPlayAfterCalculation = false
+    @State private var restoringMode = false
+    @State private var dueEntryID: UUID?
     @State private var scheduledID: UUID?
     @Environment(\.scenePhase) private var scenePhase
 
@@ -114,7 +116,7 @@ struct RoutePlannerView: View {
                     }
                     .pickerStyle(.segmented)
                     .onChange(of: mode) { _, _ in
-                        if !autoPlayAfterCalculation { resetRoute() }
+                        if restoringMode { restoringMode = false } else { resetRoute() }
                     }
                     if let route {
                         HStack {
@@ -135,7 +137,7 @@ struct RoutePlannerView: View {
                                 .buttonStyle(.bordered)
                         }
                     }
-                    if route != nil {
+                    if route != nil || isScheduled {
                         DatePicker("Hora de salida", selection: $departure, in: Date()..., displayedComponents: [.date, .hourAndMinute])
                         Button(isScheduled ? "Cancelar programación" : "Programar aviso de ruta") {
                             if isScheduled { cancelSchedule() } else { schedulePreview() }
@@ -177,6 +179,12 @@ struct RoutePlannerView: View {
                 }
             }
             .task { restoreSchedule() }
+            .task {
+                while !Task.isCancelled {
+                    do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                    if scenePhase == .active, isScheduled { restoreSchedule() }
+                }
+            }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active { restoreSchedule() }
                 else { pause() }
@@ -232,6 +240,8 @@ struct RoutePlannerView: View {
                 camera = .rect(line.boundingMapRect.insetBy(dx: -line.boundingMapRect.width * 0.18 - 100, dy: -line.boundingMapRect.height * 0.18 - 100))
                 if autoPlayAfterCalculation {
                     autoPlayAfterCalculation = false
+                    if let dueEntryID { RouteReminderStore.cancel(dueEntryID) }
+                    dueEntryID = nil
                     play()
                 }
             } catch {
@@ -266,13 +276,14 @@ struct RoutePlannerView: View {
     private func restoreSchedule() {
         guard let entry = RouteReminderStore.current,
               let travelMode = TravelMode(rawValue: entry.mode) else { return }
+        if dueEntryID == entry.id && isLoading { return }
         if scheduledID == entry.id, entry.departure > Date() { return }
         origin = entry.origin
         destination = entry.destination
-        mode = travelMode
-        departure = entry.departure
+        if mode != travelMode { restoringMode = true; mode = travelMode }
+        departure = max(entry.departure, Date())
         if entry.departure <= Date() {
-            RouteReminderStore.cancel(entry.id)
+            dueEntryID = entry.id
             scheduledID = nil
             isScheduled = false
             autoPlayAfterCalculation = true
