@@ -27,6 +27,15 @@ extension MapSpoofView {
         .navigationTitle("Waypoint")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                NavigationLink {
+                    RoutePlannerView(origin: model.simulatedCoordinate ?? selection, destination: selection)
+                } label: {
+                    Image(systemName: "map")
+                }
+                .accessibilityLabel("Rutas")
+                .disabled(model.isCellularHandoffInProgress || model.isCellularLaunchRunning)
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     model.isSetupPresented = true
