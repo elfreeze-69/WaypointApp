@@ -23,6 +23,10 @@ targets:
           - Info.plist
           - Waypoint.entitlements
           - Assets.xcassets
+      - path: Shared
+    dependencies:
+      - target: WaypointWidgets
+        embed: true
     settings:
       base:
         CODE_SIGN_STYLE: Automatic
@@ -43,3 +47,19 @@ targets:
         SWIFT_INCLUDE_PATHS: "$(inherited) $(PROJECT_DIR)/Vendor/idevice"
     scheme:
       gatherCoverageData: false
+  WaypointWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: WaypointWidgets
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.waypoint.ios.widgets
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_NSExtension_NSExtensionPointIdentifier: com.apple.widgetkit-extension
+        INFOPLIST_FILE: WaypointWidgets/Info.plist
+        MARKETING_VERSION: "1.0.5"
+        CURRENT_PROJECT_VERSION: 12
+        SKIP_INSTALL: YES
+        APPLICATION_EXTENSION_API_ONLY: YES
