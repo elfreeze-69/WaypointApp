@@ -52,8 +52,11 @@ struct RoutePlannerView: View {
     @State private var playbackTask: Task<Void, Never>?
     @State private var requestID = UUID()
     @State private var departure = Date().addingTimeInterval(60)
-    @State private var scheduledTask: Task<Void, Never>?
     @State private var isScheduled = false
+    @State private var isSaving = false
+    @State private var autoPlayAfterCalculation = false
+    @State private var scheduledID: UUID?
+    @Environment(\.scenePhase) private var scenePhase
 
     init(origin: SelectedCoordinate, destination: SelectedCoordinate) {
         _origin = State(initialValue: origin)
@@ -110,7 +113,9 @@ struct RoutePlannerView: View {
                         }
                     }
                     .pickerStyle(.segmented)
-                    .onChange(of: mode) { _, _ in resetRoute() }
+                    .onChange(of: mode) { _, _ in
+                        if !autoPlayAfterCalculation { resetRoute() }
+                    }
                     if let route {
                         HStack {
                             Label(String(format: "%.2f km", route.distance / 1000), systemImage: "point.topleft.down.to.point.bottomright.curvepath")
@@ -132,12 +137,13 @@ struct RoutePlannerView: View {
                     }
                     if route != nil {
                         DatePicker("Hora de salida", selection: $departure, in: Date()..., displayedComponents: [.date, .hourAndMinute])
-                        Button(isScheduled ? "Cancelar programación" : "Programar vista previa") {
+                        Button(isScheduled ? "Cancelar programación" : "Programar aviso de ruta") {
                             if isScheduled { cancelSchedule() } else { schedulePreview() }
                         }
+                        .disabled(isSaving)
                         .buttonStyle(.bordered)
                         if isScheduled {
-                            Text("Vista previa programada. Mantén esta pantalla abierta.")
+                            Text("Te avisaremos a la hora indicada. Abre Waypoint para reproducir la vista previa.")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     }
@@ -170,12 +176,19 @@ struct RoutePlannerView: View {
                     Button("Cerrar") { dismiss() }
                 }
             }
-            .onDisappear { resetRoute() }
+            .task { restoreSchedule() }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { restoreSchedule() }
+                else { pause() }
+            }
+            .onDisappear { pause(); lookupTask?.cancel(); request?.cancel() }
         }
     }
 
     private func calculate() {
+        let shouldPlay = autoPlayAfterCalculation
         resetRoute()
+        autoPlayAfterCalculation = shouldPlay
         let input = MKDirections.Request()
         input.source = MKMapItem(placemark: MKPlacemark(coordinate: origin.coreLocationCoordinate))
         input.destination = MKMapItem(placemark: MKPlacemark(coordinate: destination.coreLocationCoordinate))
@@ -217,6 +230,10 @@ struct RoutePlannerView: View {
                 route = result
                 resetPlayback()
                 camera = .rect(line.boundingMapRect.insetBy(dx: -line.boundingMapRect.width * 0.18 - 100, dy: -line.boundingMapRect.height * 0.18 - 100))
+                if autoPlayAfterCalculation {
+                    autoPlayAfterCalculation = false
+                    play()
+                }
             } catch {
                 guard !Task.isCancelled, requestID == id else { return }
                 self.error = "No se pudo calcular la ruta: " + error.localizedDescription
@@ -225,25 +242,44 @@ struct RoutePlannerView: View {
     }
 
     private func cancelSchedule() {
-        scheduledTask?.cancel()
-        scheduledTask = nil
+        if let scheduledID { RouteReminderStore.cancel(scheduledID) }
+        scheduledID = nil
         isScheduled = false
     }
 
     private func schedulePreview() {
-        guard route != nil else { return }
-        cancelSchedule()
-        resetPlayback()
-        let start = departure
-        isScheduled = true
-        scheduledTask = Task { @MainActor in
-            while Date() < start {
-                do { try await Task.sleep(for: .seconds(1)) } catch { return }
+        guard route != nil, !isSaving else { return }
+        let entry = ScheduledRoute(id: UUID(), origin: origin, destination: destination, mode: mode.rawValue, departure: departure)
+        isSaving = true
+        Task { @MainActor in
+            defer { isSaving = false }
+            do {
+                try await RouteReminderStore.schedule(entry)
+                scheduledID = entry.id
+                isScheduled = true
+            } catch {
+                self.error = error.localizedDescription
             }
-            guard !Task.isCancelled else { return }
+        }
+    }
+
+    private func restoreSchedule() {
+        guard let entry = RouteReminderStore.current,
+              let travelMode = TravelMode(rawValue: entry.mode) else { return }
+        if scheduledID == entry.id, entry.departure > Date() { return }
+        origin = entry.origin
+        destination = entry.destination
+        mode = travelMode
+        departure = entry.departure
+        if entry.departure <= Date() {
+            RouteReminderStore.cancel(entry.id)
+            scheduledID = nil
             isScheduled = false
-            scheduledTask = nil
-            play()
+            autoPlayAfterCalculation = true
+            calculate()
+        } else {
+            scheduledID = entry.id
+            isScheduled = true
         }
     }
 
@@ -262,7 +298,6 @@ struct RoutePlannerView: View {
     }
 
     private func resetRoute() {
-        cancelSchedule()
         pause()
         requestID = UUID()
         lookupTask?.cancel()
