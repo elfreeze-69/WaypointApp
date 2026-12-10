@@ -51,6 +51,9 @@ struct RoutePlannerView: View {
     @State private var lookupTask: Task<Void, Never>?
     @State private var playbackTask: Task<Void, Never>?
     @State private var requestID = UUID()
+    @State private var departure = Date().addingTimeInterval(60)
+    @State private var scheduledTask: Task<Void, Never>?
+    @State private var isScheduled = false
 
     init(origin: SelectedCoordinate, destination: SelectedCoordinate) {
         _origin = State(initialValue: origin)
@@ -119,11 +122,23 @@ struct RoutePlannerView: View {
                         ProgressView(value: distance, total: max(cumulative.last ?? 0, 1))
                         HStack {
                             Button(isPlaying ? "Pausar" : "Reproducir") {
+                                cancelSchedule()
                                 if isPlaying { pause() } else { play() }
                             }
                             .buttonStyle(.borderedProminent)
-                            Button("Reiniciar") { resetPlayback() }
+                            Button("Reiniciar") { cancelSchedule(); resetPlayback() }
                                 .buttonStyle(.bordered)
+                        }
+                    }
+                    if route != nil {
+                        DatePicker("Hora de salida", selection: $departure, in: Date()..., displayedComponents: [.date, .hourAndMinute])
+                        Button(isScheduled ? "Cancelar programación" : "Programar vista previa") {
+                            if isScheduled { cancelSchedule() } else { schedulePreview() }
+                        }
+                        .buttonStyle(.bordered)
+                        if isScheduled {
+                            Text("Vista previa programada. Mantén esta pantalla abierta.")
+                                .font(.caption).foregroundStyle(.secondary)
                         }
                     }
                     if let error {
@@ -209,6 +224,29 @@ struct RoutePlannerView: View {
         }
     }
 
+    private func cancelSchedule() {
+        scheduledTask?.cancel()
+        scheduledTask = nil
+        isScheduled = false
+    }
+
+    private func schedulePreview() {
+        guard route != nil else { return }
+        cancelSchedule()
+        resetPlayback()
+        let start = departure
+        isScheduled = true
+        scheduledTask = Task { @MainActor in
+            while Date() < start {
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            }
+            guard !Task.isCancelled else { return }
+            isScheduled = false
+            scheduledTask = nil
+            play()
+        }
+    }
+
     private func pause() {
         playbackTask?.cancel()
         playbackTask = nil
@@ -224,6 +262,7 @@ struct RoutePlannerView: View {
     }
 
     private func resetRoute() {
+        cancelSchedule()
         pause()
         requestID = UUID()
         lookupTask?.cancel()
