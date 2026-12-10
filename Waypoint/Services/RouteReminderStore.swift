@@ -7,6 +7,8 @@ struct ScheduledRoute: Codable, Equatable, Identifiable {
     let destination: SelectedCoordinate
     let mode: String
     let departure: Date
+    var carMinimum: Double? = nil
+    var carMaximum: Double? = nil
 }
 
 @MainActor
