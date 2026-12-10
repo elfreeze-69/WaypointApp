@@ -182,7 +182,7 @@ final class SimulationNotificationMonitor {
     private func invalidateInMemorySession(clearMarker: Bool) {
         activeSessionID = nil
         refreshGeneration = UUID()
-        center.removeAllPendingNotificationRequests()
+        center.removePendingNotificationRequests(withIdentifiers: Array(pendingWatchdogIDs))
         pendingWatchdogIDs.removeAll()
 
         if clearMarker {
