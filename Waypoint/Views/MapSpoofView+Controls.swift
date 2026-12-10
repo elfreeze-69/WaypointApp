@@ -55,6 +55,7 @@ extension MapSpoofView {
 
             if model.simulatedCoordinate != nil {
                 cellularHandoffControl
+                smartSwitchControl
 
                 Text("Background keepalive is \(model.backgroundKeepAliveEnabled ? "on" : "off"). Stop restores the device's real GPS.")
                     .font(.caption)
@@ -66,6 +67,28 @@ extension MapSpoofView {
         .padding(.top, 14)
         .padding(.bottom, 10)
         .background(.ultraThinMaterial)
+    }
+
+    private var smartSwitchControl: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack {
+                Label("Smart Switch", systemImage: "arrow.left.arrow.right")
+                    .font(.subheadline.weight(.semibold))
+                Spacer()
+                Text(pathMonitor.activeConnection == .wifi ? "Wi-Fi" :
+                     pathMonitor.activeConnection == .cellular ? "Datos móviles" : "Sin conexión confirmada")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if pathMonitor.activeConnection == .wifi {
+                Text("Red Wi-Fi detectada. Si la sesión está en pausa, utiliza Reanudar para verificarla.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                Text("Conéctate a Wi-Fi desde el Centro de control. iOS no permite a Waypoint activar o desactivar las radios directamente.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .padding(10)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
     }
 
     @ViewBuilder
