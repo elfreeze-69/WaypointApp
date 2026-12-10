@@ -18,7 +18,8 @@ permissions:
 
 jobs:
   build:
-    if: github.event_name != 'push' || github.event.head_commit.message != 'chore(release): publish verified Waypoint 1.0.7'
+    if: >-
+      github.event_name != 'push' || github.event.head_commit.message != 'chore(release): publish verified Waypoint 1.0.7'
     runs-on: macos-26-intel
 
     steps:
@@ -159,7 +160,8 @@ jobs:
 
   publish_verified:
     name: Publish verified 1.0.7 artifact
-    if: github.event_name == 'push' && github.ref == 'refs/heads/feature/route-planner' && github.event.head_commit.message == 'chore(release): publish verified Waypoint 1.0.7'
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/feature/route-planner' && github.event.head_commit.message == 'chore(release): publish verified Waypoint 1.0.7'
     runs-on: ubuntu-latest
     permissions:
       contents: write
