@@ -86,6 +86,8 @@
 	<string>While spoofing, Waypoint uses low-accuracy background location activity to keep its developer connection alive when you switch apps.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Waypoint uses low-accuracy location activity only to maintain an active simulation session.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
