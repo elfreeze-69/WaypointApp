@@ -52,12 +52,13 @@ targets:
     platform: iOS
     sources:
       - path: WaypointWidgets
+        excludes:
+          - Info.plist
       - path: Shared
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.waypoint.ios.widgets
-        GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_NSExtension_NSExtensionPointIdentifier: com.apple.widgetkit-extension
+        GENERATE_INFOPLIST_FILE: NO
         INFOPLIST_FILE: WaypointWidgets/Info.plist
         MARKETING_VERSION: "1.0.5"
         CURRENT_PROJECT_VERSION: 12
