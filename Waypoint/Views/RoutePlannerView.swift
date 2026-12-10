@@ -28,6 +28,7 @@ struct RoutePlannerView: View {
     enum Endpoint: String, CaseIterable, Identifiable {
         case origin = "Origen"
         case destination = "Destino"
+        case stop = "Parada"
         var id: String { rawValue }
     }
 
@@ -39,6 +40,9 @@ struct RoutePlannerView: View {
     @State private var mode: TravelMode = .walking
     @State private var camera: MapCameraPosition
     @State private var route: MKRoute?
+    @State private var stops: [SelectedCoordinate] = []
+    @State private var routeLines: [MKPolyline] = []
+    @State private var routeDistance: Double = 0
     @State private var points: [MKMapPoint] = []
     @State private var cumulative: [Double] = []
     @State private var distance: Double = 0
@@ -79,8 +83,11 @@ struct RoutePlannerView: View {
                     Map(position: $camera) {
                         Marker("Origen", coordinate: origin.coreLocationCoordinate).tint(.green)
                         Marker("Destino", coordinate: destination.coreLocationCoordinate).tint(.red)
-                        if let route {
-                            MapPolyline(route.polyline).stroke(.blue, lineWidth: 5)
+                        ForEach(Array(stops.enumerated()), id: \.offset) { index, stop in
+                            Marker("Parada \(index + 1)", coordinate: stop.coreLocationCoordinate).tint(.orange)
+                        }
+                        ForEach(routeLines.indices, id: \.self) { index in
+                            MapPolyline(routeLines[index]).stroke(.blue, lineWidth: 5)
                         }
                         if let marker {
                             Annotation("Ubicación de ruta", coordinate: marker) {
@@ -99,8 +106,10 @@ struct RoutePlannerView: View {
                         resetRoute()
                         if endpoint == .origin {
                             origin = SelectedCoordinate(coordinate)
-                        } else {
+                        } else if endpoint == .destination {
                             destination = SelectedCoordinate(coordinate)
+                        } else if stops.count < 8 {
+                            stops.append(SelectedCoordinate(coordinate))
                         }
                     }
                 }
@@ -110,8 +119,7 @@ struct RoutePlannerView: View {
                         ForEach(Endpoint.allCases) { Text($0.rawValue).tag($0) }
                     }
                     .pickerStyle(.segmented)
-                    Text("Selecciona el origen o destino y toca el mapa.")
-                        .font(.caption).foregroundStyle(.secondary)
+                    StopSummaryView(count: stops.count, onRemove: { if !stops.isEmpty { resetRoute(); stops.removeLast() } }).disabled(isPlaying)
                     Picker("Transporte", selection: $mode) {
                         ForEach(TravelMode.allCases) { mode in
                             Label(mode.rawValue, systemImage: mode.symbol).tag(mode)
@@ -123,9 +131,9 @@ struct RoutePlannerView: View {
                         if restoringMode { restoringMode = false } else { resetRoute() }
                     }
                     if mode == .driving { DrivingSpeedControls(minimum: $carMinimum, maximum: $carMaximum) }
-                    if let route {
+                    if route != nil {
                         HStack {
-                            Label(String(format: "%.2f km", route.distance / 1000), systemImage: "point.topleft.down.to.point.bottomright.curvepath")
+                            Label(String(format: "%.2f km", routeDistance / 1000), systemImage: "point.topleft.down.to.point.bottomright.curvepath")
                             Spacer()
                             Text(String(format: "%.1f km/h", speed))
                                 .monospacedDigit()
@@ -217,22 +225,19 @@ struct RoutePlannerView: View {
                 return
             }
         }
-        let directions = MKDirections(request: input)
-        request = directions
+        let waypoints = [origin] + stops + [destination]
         let id = UUID()
         requestID = id
         isLoading = true
         lookupTask = Task { @MainActor in
             defer { if requestID == id { isLoading = false; request = nil } }
             do {
-                let response = try await directions.calculate()
+                let result = try await MultiStopDirections.calculate(waypoints: waypoints, transport: input.transportType)
                 guard !Task.isCancelled, requestID == id else { return }
-                guard let result = response.routes.first, result.polyline.pointCount > 1 else {
-                    error = "No se encontró una ruta transitable."
-                    return
-                }
-                let line = result.polyline
-                points = (0..<line.pointCount).map { line.points()[$0] }
+                guard let first = result.routes.first, result.points.count > 1 else { return }
+                points = result.points
+                routeLines = result.routes.map(\.polyline)
+                routeDistance = result.routes.reduce(0) { $0 + $1.distance }
                 cumulative = [0]
                 for i in 1..<points.count {
                     cumulative.append(cumulative[i-1] + points[i-1].distance(to: points[i]))
@@ -241,9 +246,9 @@ struct RoutePlannerView: View {
                     error = "La ruta no tiene longitud suficiente."
                     return
                 }
-                route = result
+                route = first
                 resetPlayback()
-                camera = .rect(line.boundingMapRect.insetBy(dx: -line.boundingMapRect.width * 0.18 - 100, dy: -line.boundingMapRect.height * 0.18 - 100))
+                camera = .rect(result.bounds.insetBy(dx: -result.bounds.width * 0.18 - 100, dy: -result.bounds.height * 0.18 - 100))
                 if autoPlayAfterCalculation {
                     autoPlayAfterCalculation = false
                     play()
@@ -263,7 +268,7 @@ struct RoutePlannerView: View {
 
     private func schedulePreview() {
         guard route != nil, !isSaving else { return }
-        let entry = ScheduledRoute(id: UUID(), origin: origin, destination: destination, mode: mode.rawValue, departure: departure, carMinimum: carMinimum, carMaximum: carMaximum)
+        let entry = ScheduledRoute(id: UUID(), origin: origin, destination: destination, mode: mode.rawValue, departure: departure, carMinimum: carMinimum, carMaximum: carMaximum, stops: stops)
         isSaving = true
         Task { @MainActor in
             defer { isSaving = false }
@@ -284,6 +289,7 @@ struct RoutePlannerView: View {
         if scheduledID == entry.id, entry.departure > Date() { return }
         origin = entry.origin
         destination = entry.destination
+        stops = entry.stops ?? []
         if mode != travelMode { restoringMode = true; mode = travelMode }
         if let low = entry.carMinimum, let high = entry.carMaximum {
             carMinimum = min(130, max(5, low)); carMaximum = min(130, max(carMinimum, high))
@@ -322,6 +328,8 @@ struct RoutePlannerView: View {
         isLoading = false
         error = nil
         route = nil
+        routeLines = []
+        routeDistance = 0
         points = []
         cumulative = []
         resetPlayback()
