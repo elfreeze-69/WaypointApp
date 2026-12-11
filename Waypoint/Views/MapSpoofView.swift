@@ -75,7 +75,8 @@ struct MapSpoofView: View {
                 placeSearch.clearSuggestions()
             }
             .task { openStudioRequest(); openDueRoutePreview() }
-            .onAppear { openStudioRequest() }
+            .onAppear { openStudioRequest(); openStudioPlace() }
+            .onChange(of: studio.selectedPlace) { _, _ in openStudioPlace() }
             .onChange(of: studio.pending?.id) { _, _ in openStudioRequest() }
             .onChange(of: studio.openPlanner) { _, _ in openStudioRequest() }
             .onChange(of: scenePhase) { _, phase in
@@ -86,6 +87,13 @@ struct MapSpoofView: View {
                 eventDismissTask?.cancel()
                 placeSearch.cancelAll()
             }
+    }
+
+    func openStudioPlace() {
+        guard let place = studio.selectedPlace, place.isValid else { return }
+        studio.selectedPlace = nil
+        selection = place
+        cameraPosition = .region(MKCoordinateRegion(center: place.coreLocationCoordinate, latitudinalMeters: 2000, longitudinalMeters: 2000))
     }
 
     func openStudioRequest() {

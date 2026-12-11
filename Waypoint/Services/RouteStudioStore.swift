@@ -66,6 +66,7 @@ final class RouteStudioStore: ObservableObject {
     @Published private(set) var events: [StudioEvent] = []
     @Published var pending: StudioRequest?
     @Published var openPlanner = false
+    @Published var selectedPlace: SelectedCoordinate?
 
     private init() {
         routes = load("studio.routes")
