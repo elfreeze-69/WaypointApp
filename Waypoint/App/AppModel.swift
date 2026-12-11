@@ -41,6 +41,7 @@ final class AppModel: ObservableObject {
     let bridge = DeviceBridge()
     private let feedbackGenerator = UINotificationFeedbackGenerator()
     var resendTask: Task<Void, Never>?
+    var routePlaybackID: UUID?
     var cellularHandoffTask: Task<Void, Never>?
     var cellularHandoffOperationID: UUID?
     var cellularLaunchTask: Task<Void, Never>?
@@ -131,6 +132,7 @@ final class AppModel: ObservableObject {
     ) {
         let event = SimulationEvent(kind: kind, coordinate: coordinate)
         simulationEvent = event
+        RouteStudioStore.shared.event(event.accessibilityAnnouncement)
 
         feedbackGenerator.prepare()
         feedbackGenerator.notificationOccurred(kind == .connectionLost ? .error : .success)

@@ -9,7 +9,7 @@ on:
         default: false
         type: boolean
   push:
-    branches: [main]
+    branches: [main, feature/route-planner]
   pull_request:
     branches: [main]
 
@@ -18,7 +18,9 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-15
+    if: >-
+      github.event_name != 'push' || (github.event.head_commit.message != 'chore(release): publish verified Waypoint 1.0.7' && github.event.head_commit.message != 'chore(release): publish verified Waypoint 2.0.0')
+    runs-on: macos-26-intel
 
     steps:
       - name: Check out source
@@ -30,7 +32,21 @@ jobs:
       - name: Select Xcode 26
         uses: maxim-lobanov/setup-xcode@v1
         with:
-          xcode-version: "26.0.1"
+          xcode-version: "26.2"
+
+      - name: Verify iPhoneOS SDK
+        run: |
+          sudo xcodebuild -runFirstLaunch
+          # Use a toolchain with the matching iOS runtime preinstalled.
+          xcodebuild -version
+          xcrun simctl list runtimes
+          if ! xcrun --sdk iphoneos --show-sdk-path >/dev/null 2>&1; then
+            xcodebuild -downloadPlatform iOS
+          fi
+          sdk="$(xcrun --sdk iphoneos --show-sdk-path)"
+          test -d "$sdk"
+          xcodebuild -showsdks
+          xcrun --sdk iphoneos --show-sdk-version
 
       - name: Install XcodeGen
         run: brew install xcodegen
@@ -44,8 +60,22 @@ jobs:
           LC_ALL=C grep -a -q '_location_simulation_set' Vendor/idevice/libidevice_ffi.a
           LC_ALL=C grep -a -q '_location_simulation_clear' Vendor/idevice/libidevice_ffi.a
 
+      - name: Generate alternate icon resources
+        run: bash scripts/generate-alternate-icons.sh
+
       - name: Generate Xcode project
         run: xcodegen generate
+
+      - name: Check generic iOS destination
+        run: |
+          set -euo pipefail
+          xcodebuild -project Waypoint.xcodeproj -scheme Waypoint -showdestinations > destinations.txt
+          cat destinations.txt
+          if ! grep -Eq 'name:Any iOS Device[^}]*[}]' destinations.txt || grep -Eq 'name:Any iOS Device, error:' destinations.txt; then
+            xcodebuild -downloadPlatform iOS
+            sudo xcodebuild -runFirstLaunch
+            xcodebuild -project Waypoint.xcodeproj -scheme Waypoint -showdestinations
+          fi
 
       - name: Archive without signing
         run: |
@@ -64,6 +94,10 @@ jobs:
       - name: Package IPA
         run: |
           test -d build/Waypoint.xcarchive/Products/Applications/Waypoint.app
+          app="build/Waypoint.xcarchive/Products/Applications/Waypoint.app"
+          test -s "$app/WaypointGlass60x60@2x.png"
+          test -s "$app/WaypointGlass60x60@3x.png"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIcons:CFBundleAlternateIcons:WaypointGlass:CFBundleIconFiles' "$app/Info.plist"
           rm -rf Payload
           mkdir -p Payload
           ditto build/Waypoint.xcarchive/Products/Applications/Waypoint.app Payload/Waypoint.app
@@ -80,7 +114,7 @@ jobs:
     name: publish release
     needs: build
     if: >-
-      github.ref == 'refs/heads/main' &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/route-planner') &&
       (
         (github.event_name == 'push' &&
           startsWith(github.event.head_commit.message, 'chore(release): publish Waypoint ')) ||
@@ -101,56 +135,190 @@ jobs:
 
       - name: Publish GitHub Release
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.WAYPOINT_RELEASE_TOKEN || github.token }}
         run: |
           set -euo pipefail
 
           version="$(awk -F'"' '/MARKETING_VERSION:/ { print $2; exit }' project.yml)"
           test -n "$version"
-
           tag="v$version"
           asset="Waypoint-iOS26-unsigned.ipa"
           mv Waypoint-unsigned.ipa "$asset"
+          cp website/public/waypoint-icon.png waypoint-icon.png
 
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Version $tag already published; increment MARKETING_VERSION before releasing."
+            exit 1
+          fi
+
+          export VERSION="$version" ASSET="$asset"
+          python3 scripts/generate-sidestore-source.py
           checksum="$(sha256sum "$asset" | awk '{ print $1 }')"
-          notes="$(mktemp)"
           printf '%s\n' \
             "## Waypoint $version" \
             "" \
-            "Unsigned Waypoint IPA. Sign it with a compatible iOS signing method before installation; SideStore is supported but optional." \
+            "- Rutas en segundo plano (requiere Background Keepalive; sujeto a iOS)." \
+            "- Actualizador integrado con SideStore." \
+            "- Fuente de actualizaciones de Waypoint para SideStore." \
+            "- Smart Switch y Live Activities." \
+            "- Salida programada: mantener la ubicación de prueba en origen, cuenta atrás y movimiento al llegar la hora." \
+            "- Smart Switch: nueva sesión Wi-Fi y reaplicación del último punto simulado." \
+            "- Tres pestañas: Mapa, Intelligence y Ajustes; biblioteca, historial y búsqueda universal." \
+            "- Paradas editables, alternativas según MapKit, ida y vuelta, cronología y panel compacto." \
+            "- Asistente local y Atajos de Siri para preparar rutas de prueba y revisar horarios." \
+            "- Controles de Live Activity y recuperación guiada del progreso, sujetos a disponibilidad de iOS." \
+            "- Sin vista 3D dinámica. Las funciones de Siri, Intelligence y pantalla bloqueada requieren pruebas en un iPhone." \
             "" \
-            "### Included" \
+            "Instala el IPA mediante SideStore. No requiere eliminar la app anterior." \
             "" \
-            "- Map search with place and address suggestions" \
-            "- Tap or drag the pin, then start, move, or stop the simulated location" \
-            "- Guided pairing and developer-support setup" \
-            "- Wi-Fi start and guided mobile-data handoff" \
-            "- Optional disconnect notifications and background keepalive" \
-            "" \
-            "### Install" \
-            "" \
-            "1. Download $asset below." \
-            "2. Sign and install it with SideStore, AltStore Classic/AltServer, or another compatible method." \
-            "3. Follow the first-time setup guide: https://raph559.github.io/WaypointApp/#setup" \
-            "" \
-            "> [!NOTE]" \
-            "> Starting on mobile data uses Waypoint's guided Airplane Mode handoff while Wi-Fi stays off." \
-            "" \
-            "Waypoint uses Apple's software-simulated developer location. Apps can detect or reject simulated locations." \
-            "" \
-            "SHA-256: $checksum" \
-            > "$notes"
+            "SHA-256: $checksum" > release-notes.md
+
+          gh release create "$tag" "$asset" waypoint-source.json waypoint-icon.png \
+            --target "$GITHUB_SHA" \
+            --title "Waypoint $version" \
+            --notes-file release-notes.md \
+            --latest
+
+  publish_verified:
+    name: Publish verified 1.0.7 artifact
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/feature/route-planner' && github.event.head_commit.message == 'chore(release): publish verified Waypoint 1.0.7'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    env:
+      VERIFIED_SHA: "794dd5e38acdc05ce507f06792d2d017ba2f6494"
+      VERIFIED_RUN: "48661413049"
+    steps:
+      - name: Check out verified source
+        uses: actions/checkout@v4
+        with:
+          ref: "794dd5e38acdc05ce507f06792d2d017ba2f6494"
+
+      - name: Verify completed build and download its artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$VERIFIED_RUN" > verified-run.json
+          jq -e --arg sha "$VERIFIED_SHA" '.status == "completed" and .conclusion == "success" and .head_sha == $sha and .event == "push"' verified-run.json >/dev/null
+          gh run download "$VERIFIED_RUN" --repo "$GITHUB_REPOSITORY" --name Waypoint-unsigned-ipa
+          test -s Waypoint-unsigned.ipa
+          python3 -c 'import zipfile, plistlib; z=zipfile.ZipFile("Waypoint-unsigned.ipa"); p=plistlib.loads(z.read("Payload/Waypoint.app/Info.plist")); assert p["CFBundleShortVersionString"]=="1.0.7" and p["CFBundleVersion"]=="15"; assert "WaypointGlass" in p["CFBundleIcons"]["CFBundleAlternateIcons"]; assert "Payload/Waypoint.app/WaypointGlass60x60@3x.png" in z.namelist()'
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.WAYPOINT_RELEASE_TOKEN || github.token }}
+        run: |
+          set -euo pipefail
+
+          version="$(awk -F'"' '/MARKETING_VERSION:/ { print $2; exit }' project.yml)"
+          test -n "$version"
+          tag="v$version"
+          asset="Waypoint-iOS26-unsigned.ipa"
+          mv Waypoint-unsigned.ipa "$asset"
+          cp website/public/waypoint-icon.png waypoint-icon.png
 
           if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" "$asset" --clobber
-            gh release edit "$tag" \
-              --title "Waypoint $version" \
-              --notes-file "$notes" \
-              --latest
-          else
-            gh release create "$tag" "$asset" \
-              --target "$GITHUB_SHA" \
-              --title "Waypoint $version" \
-              --notes-file "$notes" \
-              --latest
+            echo "Version $tag already published; increment MARKETING_VERSION before releasing."
+            exit 1
           fi
+
+          export VERSION="$version" ASSET="$asset"
+          python3 scripts/generate-sidestore-source.py
+          python3 -c 'import json; p="waypoint-source.json"; d=json.load(open(p)); d["apps"][0]["versions"][0]["localizedDescription"]="Planificador mejorado, velocidad adaptativa estimada, recuperación de rutas y selector de iconos Liquid Glass."; open(p,"w").write(json.dumps(d,ensure_ascii=False,indent=2)+"\n")'
+          checksum="$(sha256sum "$asset" | awk '{ print $1 }')"
+          printf '%s\n' \
+            "## Waypoint $version" \
+            "" \
+            "- Rutas en segundo plano (requiere Background Keepalive; sujeto a iOS)." \
+            "- Actualizador integrado con SideStore." \
+            "- Fuente de actualizaciones de Waypoint para SideStore." \
+            "- Smart Switch y Live Activities." \
+            "- Planificador con velocidad adaptativa estimada, favoritos, vista previa, ETA, avisos y recuperación de rutas." \
+            "- Selector de iconos Original y Liquid Glass en Ajustes." \
+            "" \
+            "Instala el IPA mediante SideStore. No requiere eliminar la app anterior." \
+            "" \
+            "SHA-256: $checksum" > release-notes.md
+
+          gh release create "$tag" "$asset" waypoint-source.json waypoint-icon.png \
+            --target "$VERIFIED_SHA" \
+            --title "Waypoint $version" \
+            --notes-file release-notes.md \
+            --latest
+
+  publish_verified_2:
+    name: Publish verified 2.0.0 artifact
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/feature/route-planner' && github.event.head_commit.message == 'chore(release): publish verified Waypoint 2.0.0'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    env:
+      VERIFIED_SHA: "2dc7bf5efa10a4023dc032abe3922910f47a14c9"
+      VERIFIED_RUN: "48894835056"
+    steps:
+      - name: Check out verified source
+        uses: actions/checkout@v4
+        with:
+          ref: "2dc7bf5efa10a4023dc032abe3922910f47a14c9"
+
+      - name: Verify completed build and download its artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$VERIFIED_RUN" > verified-run.json
+          jq -e --arg sha "$VERIFIED_SHA" '.status == "completed" and .conclusion == "success" and .head_sha == $sha and .event == "pull_request"' verified-run.json >/dev/null
+          gh run download "$VERIFIED_RUN" --repo "$GITHUB_REPOSITORY" --name Waypoint-unsigned-ipa
+          test -s Waypoint-unsigned.ipa
+          python3 -c 'import zipfile, plistlib; z=zipfile.ZipFile("Waypoint-unsigned.ipa"); p=plistlib.loads(z.read("Payload/Waypoint.app/Info.plist")); assert p["CFBundleShortVersionString"]=="2.0.0" and p["CFBundleVersion"]=="17"; assert "WaypointGlass" in p["CFBundleIcons"]["CFBundleAlternateIcons"]; assert "Payload/Waypoint.app/WaypointGlass60x60@3x.png" in z.namelist()'
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.WAYPOINT_RELEASE_TOKEN || github.token }}
+        run: |
+          set -euo pipefail
+
+          version="$(awk -F'"' '/MARKETING_VERSION:/ { print $2; exit }' project.yml)"
+          test -n "$version"
+          tag="v$version"
+          asset="Waypoint-iOS26-unsigned.ipa"
+          mv Waypoint-unsigned.ipa "$asset"
+          cp website/public/waypoint-icon.png waypoint-icon.png
+
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Version $tag already published; increment MARKETING_VERSION before releasing."
+            exit 1
+          fi
+
+          export VERSION="$version" ASSET="$asset"
+          python3 scripts/generate-sidestore-source.py
+          python3 -c 'import json; p="waypoint-source.json"; d=json.load(open(p)); d["apps"][0]["versions"][0]["localizedDescription"]="Nueva interfaz, Intelligence local, Siri, biblioteca, historial, paradas, avisos y controles de Live Activity. Funciones sujetas a validación en el iPhone."; open(p,"w").write(json.dumps(d,ensure_ascii=False,indent=2)+"\n")'
+          checksum="$(sha256sum "$asset" | awk '{ print $1 }')"
+          printf '%s\n' \
+            "## Waypoint $version" \
+            "" \
+            "- Rutas en segundo plano (requiere Background Keepalive; sujeto a iOS)." \
+            "- Actualizador integrado con SideStore." \
+            "- Fuente de actualizaciones de Waypoint para SideStore." \
+            "- Smart Switch y Live Activities." \
+            "- Planificador con velocidad adaptativa estimada, favoritos, vista previa, ETA, avisos y recuperación de rutas." \
+            "- Selector de iconos Original y Liquid Glass en Ajustes." \
+            "- Tres pestañas, Intelligence, Atajos de Siri, búsqueda universal, biblioteca e historial de rutas." \
+            "- Paradas editables, alternativas de MapKit, ida y vuelta, avisos y panel compacto." \
+            "- Live Activity con controles y recuperación guiada; funcionamiento sujeto a iOS y pruebas en el dispositivo." \
+            "- Sin vista 3D dinámica." \
+            "" \
+            "Instala el IPA mediante SideStore. No requiere eliminar la app anterior." \
+            "" \
+            "SHA-256: $checksum" > release-notes.md
+
+          gh release create "$tag" "$asset" waypoint-source.json waypoint-icon.png \
+            --target "$VERIFIED_SHA" \
+            --title "Waypoint $version" \
+            --notes-file release-notes.md \
+            --latest

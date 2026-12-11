@@ -3,6 +3,7 @@ import UIKit
 import UniformTypeIdentifiers
 
 struct SetupView: View {
+    var embedded = false
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
     @State private var isChoosingPairingFile = false
@@ -108,6 +109,32 @@ struct SetupView: View {
                 Text("Helps maintain the spoof when you switch apps. Uses more battery.")
             }
 
+            Section("Apariencia") {
+                NavigationLink {
+                    AppIconPickerView()
+                } label: {
+                    Label("Icono de la aplicación", systemImage: "app.dashed")
+                }
+            }
+
+            Section("Waypoint 2.0") {
+                NavigationLink { StudioLibraryView() } label: { Label("Biblioteca e historial", systemImage: "books.vertical") }
+                NavigationLink { StudioActivityView() } label: { Label("Centro de actividad", systemImage: "clock.arrow.circlepath") }
+                NavigationLink { IntelligencePreferencesView() } label: { Label("Intelligence y avisos", systemImage: "sparkles") }
+            }
+            Section("Herramientas") {
+                NavigationLink {
+                    DiagnosticsView().environmentObject(model)
+                } label: {
+                    Label("Centro de diagnóstico", systemImage: "stethoscope")
+                }
+                NavigationLink {
+                    UpdatesView()
+                } label: {
+                    Label("Actualizaciones", systemImage: "arrow.down.circle")
+                }
+            }
+
             Section {
                 Button("Reset Support Files", role: .destructive) {
                     model.resetDeveloperImage()
@@ -119,11 +146,11 @@ struct SetupView: View {
                 Text("Use this only if device preparation keeps failing.")
             }
         }
-        .navigationTitle("Settings")
+        .navigationTitle("Ajustes")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button("Done") { dismiss() }
+                if !embedded { Button("Listo") { dismiss() } }
             }
         }
         .fileImporter(

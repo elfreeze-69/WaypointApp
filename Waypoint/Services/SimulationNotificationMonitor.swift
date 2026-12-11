@@ -81,8 +81,8 @@ final class SimulationNotificationMonitor {
         pendingWatchdogIDs.insert(requestID)
 
         let content = UNMutableNotificationContent()
-        content.title = "Waypoint cannot confirm the spoof"
-        content.body = "The developer connection has not checked in. Your iPhone may be using its real location—open Waypoint to verify."
+        content.title = "Waypoint: conexión sin verificar"
+        content.body = "La sesión de desarrollo no responde. Tu iPhone podría haber recuperado su ubicación real."
         content.sound = .default
 
         let trigger = UNTimeIntervalNotificationTrigger(
@@ -132,11 +132,11 @@ final class SimulationNotificationMonitor {
         let shouldNotify = alertsEnabled
         invalidateInMemorySession(clearMarker: true)
 
-        guard shouldNotify, UIApplication.shared.applicationState != .active else { return }
+        guard shouldNotify else { return }
 
         let content = UNMutableNotificationContent()
-        content.title = "Waypoint spoof stopped"
-        content.body = "The developer connection ended. Your iPhone may now be using its real location."
+        content.title = "Waypoint: sesión desconectada"
+        content.body = "La conexión de desarrollo ha terminado. Comprueba el estado de la ubicación."
         content.sound = .default
 
         let requestID = "app.waypoint.simulation-ended.\(UUID().uuidString)"
@@ -172,6 +172,11 @@ final class SimulationNotificationMonitor {
         }
 
         invalidateInMemorySession(clearMarker: true)
+        Task {
+            let requests = await center.pendingNotificationRequests()
+            let stale = requests.filter { $0.identifier.hasPrefix("app.waypoint.simulation-watchdog.") }.map(\.identifier)
+            center.removePendingNotificationRequests(withIdentifiers: stale)
+        }
         return true
     }
 
@@ -182,7 +187,7 @@ final class SimulationNotificationMonitor {
     private func invalidateInMemorySession(clearMarker: Bool) {
         activeSessionID = nil
         refreshGeneration = UUID()
-        center.removeAllPendingNotificationRequests()
+        center.removePendingNotificationRequests(withIdentifiers: Array(pendingWatchdogIDs))
         pendingWatchdogIDs.removeAll()
 
         if clearMarker {

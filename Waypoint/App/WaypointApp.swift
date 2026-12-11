@@ -9,7 +9,11 @@ struct WaypointApp: App {
         WindowGroup {
             RootView()
                 .environmentObject(model)
-                .onOpenURL { model.handleIncomingURL($0) }
+                .onOpenURL { url in
+                    if url.scheme == "waypoint-pairing-c7f2e8b4", url.host == "route", url.path == "/review", url.query == nil {
+                        RouteStudioStore.shared.openPlanner = true
+                    } else { model.handleIncomingURL(url) }
+                }
                 .task { model.refreshLocalState() }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active {
