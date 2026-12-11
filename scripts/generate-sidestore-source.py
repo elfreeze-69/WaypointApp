@@ -37,7 +37,7 @@ source = {
             "downloadURL": f"{tag_url}/{asset.name}",
             "size": asset.stat().st_size,
             "minOSVersion": app.get("MinimumOSVersion", "17.4"),
-            "localizedDescription": "Rutas en segundo plano, actualizaciones desde SideStore y mejoras de estabilidad."
+            "localizedDescription": "Salida programada con espera en origen, cuenta atrás y movimiento a la hora elegida. Conserva las mejoras e iconos anteriores."
         }]
     }],
     "news": []

@@ -85,6 +85,7 @@ struct RouteCheckpoint: Codable {
     let carMinimum: Double
     let carMaximum: Double
     let automatic: Bool
+    var holdDeparture: Date? = nil
     private static let key = "waypoint.route.checkpoint.v1"
 
     static var current: Self? {

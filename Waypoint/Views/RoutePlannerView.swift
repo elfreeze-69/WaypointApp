@@ -67,6 +67,8 @@ struct RoutePlannerView: View {
     @State var playbackTask: Task<Void, Never>?
     @State var requestID = UUID()
     @State var departure = Date().addingTimeInterval(60)
+    @State var holdOriginUntilDeparture = false
+    @State var waitingUntil: Date?
     @State var isScheduled = false
     @State var isSaving = false
     @State var autoPlayAfterCalculation = false
@@ -181,8 +183,28 @@ struct RoutePlannerView: View {
                     }
                     if showDetails { configurationControls }
                     if hasRoute { playbackControls }
+                    if let waitingUntil {
+                        TimelineView(.periodic(from: .now, by: 1)) { context in
+                            VStack(alignment: .leading, spacing: 5) {
+                                Label("Esperando en el origen", systemImage: "hourglass")
+                                    .font(.headline).foregroundStyle(.blue)
+                                Text("Salida: " + waitingUntil.formatted(date: .omitted, time: .shortened))
+                                Text("Tiempo restante: " + String(max(0, Int(ceil(waitingUntil.timeIntervalSince(context.date))))) + " s")
+                                    .monospacedDigit()
+                                Text("Velocidad: 0 km/h").font(.caption)
+                            }.frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(12).background(.thinMaterial, in: RoundedRectangle(cornerRadius: 16))
+                        }
+                    }
                     if showDetails && (hasRoute || isScheduled) {
                         DatePicker("Hora de salida", selection: $departure, in: Date()..., displayedComponents: [.date, .hourAndMinute])
+                            .disabled(isPlaying || isScheduled)
+                        Toggle("Mantener origen hasta la salida", isOn: $holdOriginUntilDeparture)
+                            .disabled(isPlaying || distance > 0)
+                        if holdOriginUntilDeparture {
+                            Text("Al iniciar, la ubicación de prueba se fijará en el origen y esperará hasta la hora elegida.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
                         Button(isScheduled ? "Cancelar programación" : "Programar aviso de ruta") {
                             if isScheduled { cancelSchedule() } else { schedulePreview() }
                         }
@@ -273,11 +295,11 @@ struct RoutePlannerView: View {
                         Button("Cambiar destino (nueva ruta)") {
                             changingDestination = true
                             showPlacePicker = true
-                        }.buttonStyle(.bordered).disabled(isLoading)
+                        }.buttonStyle(.bordered).disabled(isLoading || waitingUntil != nil)
                         Button("Ver recorrido completo") { frameRoute() }
                             .buttonStyle(.bordered)
                         if showDetails {
-                            Toggle("Llegada a una hora concreta", isOn: $useTargetArrival)
+                            Toggle("Llegada a una hora concreta", isOn: $useTargetArrival).disabled(isPlaying)
                             if useTargetArrival {
                                 DatePicker("Llegar a las", selection: $targetArrival, in: Date()..., displayedComponents: [.date, .hourAndMinute])
                                 Text(targetArrival.timeIntervalSinceNow >= remainingSeconds
@@ -290,7 +312,7 @@ struct RoutePlannerView: View {
                             }
                         }
                         HStack {
-                            Button(isPlaying ? "Pausar" : (distance > 0 && distance < (cumulative.last ?? 0) ? "Reanudar" : "Iniciar ruta")) {
+                            Button(isPlaying ? (waitingUntil != nil ? "Cancelar espera" : "Pausar") : (distance > 0 && distance < (cumulative.last ?? 0) ? "Reanudar" : (holdOriginUntilDeparture && departure > Date() ? "Iniciar y esperar" : "Iniciar ruta"))) {
                                 if isPlaying { pause() } else { play() }
                             }
                             .buttonStyle(.borderedProminent)
@@ -305,7 +327,8 @@ struct RoutePlannerView: View {
             VStack(alignment: .leading) {
                 Text("Llegada estimada").font(.caption)
                 TimelineView(.periodic(from: .now, by: 15)) { context in
-                    Text(context.date.addingTimeInterval(remainingSeconds), style: .time)
+                    let planned = waitingUntil ?? (holdOriginUntilDeparture && distance == 0 ? departure : context.date)
+                    Text(max(context.date, planned).addingTimeInterval(remainingSeconds), style: .time)
                         .font(.title2.weight(.semibold))
                 }
             }

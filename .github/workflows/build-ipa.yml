@@ -147,6 +147,7 @@ jobs:
             "- Actualizador integrado con SideStore." \
             "- Fuente de actualizaciones de Waypoint para SideStore." \
             "- Smart Switch y Live Activities." \
+            "- Salida programada: mantener la ubicación de prueba en origen, cuenta atrás y movimiento al llegar la hora." \
             "" \
             "Instala el IPA mediante SideStore. No requiere eliminar la app anterior." \
             "" \

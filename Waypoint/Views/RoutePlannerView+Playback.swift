@@ -141,6 +141,8 @@ extension RoutePlannerView {
               let total = cumulative.last, total > 0 else { return }
         if distance >= total { resetPlayback() }
         guard let start = coordinate(at: distance) else { return }
+        let plannedDeparture: Date? = holdOriginUntilDeparture && distance == 0 && departure > Date() ? departure : nil
+        let initialCoordinate = plannedDeparture != nil ? origin : SelectedCoordinate(start)
         let id = UUID()
         isPlaying = true
         error = nil
@@ -149,6 +151,7 @@ extension RoutePlannerView {
         playbackTask = Task { @MainActor in
             var completed = false
             defer {
+                waitingUntil = nil
                 model.endRoutePlayback(id: id, completed: completed)
                 let didFinish = completed
                 Task { await RouteLiveActivity.shared.finish(completed: didFinish) }
@@ -160,17 +163,37 @@ extension RoutePlannerView {
                 isPlaying = false
                 playbackTask = nil
             }
-            guard await model.beginRoutePlayback(id: id, at: SelectedCoordinate(start)) else {
+            guard await model.beginRoutePlayback(id: id, at: initialCoordinate) else {
                 if !Task.isCancelled {
                     error = "No se pudo iniciar. Activa una sesión de Waypoint y comprueba la conexión."
                 }
                 return
             }
             lastVerified = Date()
-            saveCheckpoint()
-            await RouteLiveActivity.shared.start(mode: mode.rawValue, total: total)
+            marker = initialCoordinate.coreLocationCoordinate
             if let dueEntryID { RouteReminderStore.cancel(dueEntryID) }
             dueEntryID = nil
+            cancelSchedule()
+            waitingUntil = plannedDeparture
+            if plannedDeparture != nil { speed = 0 }
+            saveCheckpoint()
+            await RouteLiveActivity.shared.start(mode: mode.rawValue, total: total, waiting: plannedDeparture != nil)
+            if let deadline = plannedDeparture {
+                while Date() < deadline {
+                    do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                    guard !Task.isCancelled else { return }
+                    if Date() >= deadline { break }
+                    guard await model.writeRoutePoint(origin, id: id) else {
+                        if !Task.isCancelled { error = "Espera interrumpida. Verifica la conexión y vuelve a iniciar." }
+                        return
+                    }
+                    lastVerified = Date()
+                    await RouteLiveActivity.shared.update(distance: 0, total: total, speed: 0, waiting: true)
+                }
+                waitingUntil = nil
+                guard !Task.isCancelled else { return }
+                await RouteLiveActivity.shared.update(distance: 0, total: total, speed: 0, force: true)
+            }
             let clock = ContinuousClock()
             var previous = clock.now
             while !Task.isCancelled {
@@ -258,7 +281,8 @@ extension RoutePlannerView {
         RouteCheckpoint(origin: origin, destination: destination, stops: stops,
             mode: mode.rawValue, coordinates: points.map { SelectedCoordinate($0.coordinate) },
             bands: bands, distance: distance, elapsed: elapsed, carMinimum: carMinimum,
-            carMaximum: carMaximum, automatic: automaticSpeed).save()
+            carMaximum: carMaximum, automatic: automaticSpeed,
+            holdDeparture: holdOriginUntilDeparture && distance == 0 && departure > Date() ? departure : nil).save()
         lastCheckpoint = elapsed
         checkpointAvailable = true
     }
@@ -276,6 +300,8 @@ extension RoutePlannerView {
         carMinimum = min(130, max(5, saved.carMinimum))
         carMaximum = min(130, max(carMinimum, saved.carMaximum))
         automaticSpeed = saved.automatic
+        holdOriginUntilDeparture = saved.holdDeparture != nil
+        if let planned = saved.holdDeparture { departure = max(planned, Date()) }
         bands = saved.bands
         points = saved.coordinates.map { MKMapPoint($0.coreLocationCoordinate) }
         let coordinates = saved.coordinates.map(\.coreLocationCoordinate)
