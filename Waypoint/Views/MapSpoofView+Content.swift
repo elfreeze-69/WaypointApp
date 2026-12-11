@@ -50,7 +50,7 @@ extension MapSpoofView {
                 }
                 .accessibilityLabel("Favoritos e historial")
             }
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .topBarTrailing) {
                 Button { isIntelligencePresented = true } label: { Image(systemName: "sparkles") }
                     .accessibilityLabel("Waypoint Intelligence")
                 Button { mapFullScreen.toggle() } label: { Image(systemName: mapFullScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right") }

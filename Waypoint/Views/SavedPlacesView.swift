@@ -6,6 +6,8 @@ struct SavedPlacesView: View {
     let onSelect: (SelectedCoordinate) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
+    @State private var folder = ""
+    @State private var search = ""
     @State private var confirmClear = false
 
     var body: some View {
@@ -13,8 +15,9 @@ struct SavedPlacesView: View {
             List {
                 Section("Guardar ubicación seleccionada") {
                     TextField("Nombre (Casa, trabajo…)", text: $name)
+                    TextField("Carpeta (opcional)", text: $folder)
                     Button {
-                        store.addFavorite(name: name, coordinate: coordinate)
+                        store.addFavorite(name: name, coordinate: coordinate, folder: folder.isEmpty ? nil : folder)
                         name = ""
                     } label: {
                         Label("Añadir a favoritos", systemImage: "star")
@@ -25,10 +28,13 @@ struct SavedPlacesView: View {
                     if store.favorites.isEmpty {
                         Text("Todavía no tienes favoritos.").foregroundStyle(.secondary)
                     }
-                    ForEach(store.favorites) { place in
-                        placeRow(place, symbol: "star.fill")
+                    ForEach(Array(Set(store.favorites.map { $0.folder ?? "Sin carpeta" })).sorted(), id: \.self) { group in
+                        DisclosureGroup(group) {
+                            ForEach(store.favorites.filter { ($0.folder ?? "Sin carpeta") == group && (search.isEmpty || $0.name.localizedCaseInsensitiveContains(search)) }) { place in
+                                placeRow(place, symbol: "star.fill").swipeActions { Button("Eliminar", role: .destructive) { store.removeFavorite(place.id) } }
+                            }
+                        }
                     }
-                    .onDelete(perform: store.removeFavorites)
                 }
                 Section("Historial") {
                     if store.history.isEmpty {
@@ -43,6 +49,7 @@ struct SavedPlacesView: View {
                 }
             }
             .navigationTitle("Lugares")
+            .searchable(text: $search)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cerrar") { dismiss() }

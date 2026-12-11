@@ -25,8 +25,12 @@ struct RouteActivityWidget: Widget {
                     Text(String(format: "%.1f km", context.state.remainingMeters / 1000)).monospacedDigit()
                 }
                 .font(.subheadline)
+                Link(destination: URL(string: "waypoint-pairing-c7f2e8b4://route/review")!) {
+                    Label("Abrir controles", systemImage: "slider.horizontal.3").font(.caption)
+                }
             }
             .padding()
+            .widgetURL(URL(string: "waypoint-pairing-c7f2e8b4://route/review"))
             .activityBackgroundTint(.black.opacity(0.75))
             .activitySystemActionForegroundColor(.white)
             .foregroundStyle(.white)
@@ -50,7 +54,7 @@ struct RouteActivityWidget: Widget {
                 Text(String(format: "%.0f%%", context.state.progress * 100)).monospacedDigit()
             } minimal: {
                 Image(systemName: "map.fill")
-            }
+            }.widgetURL(URL(string: "waypoint-pairing-c7f2e8b4://route/review"))
         }
     }
 }

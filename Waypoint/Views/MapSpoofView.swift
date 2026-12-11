@@ -75,6 +75,7 @@ struct MapSpoofView: View {
                 placeSearch.clearSuggestions()
             }
             .task { openStudioRequest(); openDueRoutePreview() }
+            .onAppear { openStudioRequest() }
             .onChange(of: studio.pending?.id) { _, _ in openStudioRequest() }
             .onChange(of: studio.openPlanner) { _, _ in openStudioRequest() }
             .onChange(of: scenePhase) { _, phase in
@@ -88,7 +89,8 @@ struct MapSpoofView: View {
     }
 
     func openStudioRequest() {
-        guard !isRoutePlannerPresented, !isIntelligencePresented, !model.isCellularLaunchRunning, !model.isCellularHandoffInProgress else { return }
+        guard !isRoutePlannerPresented, !model.isCellularLaunchRunning, !model.isCellularHandoffInProgress else { return }
+        if isIntelligencePresented, studio.pending != nil { isIntelligencePresented = false; return }
         if let request = studio.pending {
             studioRequest = request
             studio.pending = nil

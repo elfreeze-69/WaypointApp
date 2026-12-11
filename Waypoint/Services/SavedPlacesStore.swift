@@ -6,6 +6,7 @@ struct SavedPlace: Codable, Identifiable, Equatable {
     var name: String
     var coordinate: SelectedCoordinate
     var date = Date()
+    var folder: String? = nil
 }
 
 @MainActor
@@ -32,10 +33,15 @@ final class SavedPlacesStore: ObservableObject {
         }
     }
 
-    func addFavorite(name: String, coordinate: SelectedCoordinate) {
+    func addFavorite(name: String, coordinate: SelectedCoordinate, folder: String? = nil) {
         let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty, coordinate.isValid else { return }
-        favorites.insert(SavedPlace(name: title, coordinate: coordinate), at: 0)
+        favorites.insert(SavedPlace(name: title, coordinate: coordinate, folder: folder), at: 0)
+        save(favorites, key: favoriteKey)
+    }
+
+    func removeFavorite(_ id: UUID) {
+        favorites.removeAll { $0.id == id }
         save(favorites, key: favoriteKey)
     }
 
