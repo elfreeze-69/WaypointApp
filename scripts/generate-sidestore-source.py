@@ -37,7 +37,7 @@ source = {
             "downloadURL": f"{tag_url}/{asset.name}",
             "size": asset.stat().st_size,
             "minOSVersion": app.get("MinimumOSVersion", "17.4"),
-            "localizedDescription": "Salida programada con espera en origen y Smart Switch con reconexión Wi-Fi. Conserva las mejoras e iconos anteriores."
+            "localizedDescription": "Nueva interfaz de tres pestañas, Intelligence local, Siri, biblioteca e historial de rutas, paradas, alternativas y avisos. Requiere validar las funciones de iOS en el dispositivo."
         }]
     }],
     "news": []

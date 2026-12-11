@@ -163,6 +163,11 @@ jobs:
             "- Smart Switch y Live Activities." \
             "- Salida programada: mantener la ubicación de prueba en origen, cuenta atrás y movimiento al llegar la hora." \
             "- Smart Switch: nueva sesión Wi-Fi y reaplicación del último punto simulado." \
+            "- Tres pestañas: Mapa, Intelligence y Ajustes; biblioteca, historial y búsqueda universal." \
+            "- Paradas editables, alternativas según MapKit, ida y vuelta, cronología y panel compacto." \
+            "- Asistente local y Atajos de Siri para preparar rutas de prueba y revisar horarios." \
+            "- Controles de Live Activity y recuperación guiada del progreso, sujetos a disponibilidad de iOS." \
+            "- Sin vista 3D dinámica. Las funciones de Siri, Intelligence y pantalla bloqueada requieren pruebas en un iPhone." \
             "" \
             "Instala el IPA mediante SideStore. No requiere eliminar la app anterior." \
             "" \
