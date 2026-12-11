@@ -28,9 +28,10 @@ enum RouteReminderStore {
         guard route.departure > Date() else {
             throw ReminderError.message("Selecciona una hora futura.")
         }
-        let allowed = try await center.requestAuthorization(options: [.alert, .sound])
-        guard allowed else {
-            throw ReminderError.message("Activa las notificaciones de Waypoint en Ajustes.")
+        let alerts = UserDefaults.standard.object(forKey: "route.departureAlert") as? Bool ?? true
+        if alerts {
+            let allowed = try await center.requestAuthorization(options: [.alert, .sound])
+            guard allowed else { throw ReminderError.message("Activa las notificaciones de Waypoint en Ajustes o desactiva el aviso de salida.") }
         }
         let content = UNMutableNotificationContent()
         content.title = "Ruta programada"
@@ -42,7 +43,7 @@ enum RouteReminderStore {
             trigger: UNTimeIntervalNotificationTrigger(timeInterval: max(1, route.departure.timeIntervalSinceNow), repeats: false)
         )
         let encoded = try JSONEncoder().encode(route)
-        try await center.add(request)
+        if alerts { try await center.add(request) }
         if let old = current {
             center.removePendingNotificationRequests(withIdentifiers: [prefix + old.id.uuidString])
             center.removeDeliveredNotifications(withIdentifiers: [prefix + old.id.uuidString])

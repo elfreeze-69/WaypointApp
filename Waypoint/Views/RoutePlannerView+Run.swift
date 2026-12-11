@@ -68,6 +68,7 @@ extension RoutePlannerView {
                 guard !Task.isCancelled else { return }
                 await RouteLiveActivity.shared.update(distance: 0, total: total, speed: 0, force: true)
             }
+            if UserDefaults.standard.object(forKey: "route.departureAlert") as? Bool ?? true { await StudioAlerts.notify(title: "Waypoint", body: "Ruta iniciada: " + studioName) }
             let clock = ContinuousClock()
             var previous = clock.now
             while !Task.isCancelled {

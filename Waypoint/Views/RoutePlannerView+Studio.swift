@@ -72,6 +72,7 @@ extension RoutePlannerView {
         stopWaiting = true
         speed = 0
         RouteStudioStore.shared.event("Parada " + String(index + 1))
+        if UserDefaults.standard.bool(forKey: "route.stopAlert") { await StudioAlerts.notify(title: "Waypoint", body: "Parada " + String(index + 1) + " iniciada.") }
         defer { waitingUntil = nil; stopWaiting = false }
         while Date() < deadline {
             guard !Task.isCancelled, await model.writeRoutePoint(coordinate, id: id) else {
@@ -79,7 +80,7 @@ extension RoutePlannerView {
                 return false
             }
             lastVerified = Date()
-            await RouteLiveActivity.shared.update(distance: distance, total: total, speed: 0, waiting: true)
+            await RouteLiveActivity.shared.update(distance: distance, total: total, speed: 0, waiting: true, status: "En parada")
             do { try await Task.sleep(for: .seconds(1)) } catch { return false }
         }
         return true
@@ -160,7 +161,7 @@ extension RoutePlannerView {
     }
     var studioTimeline: some View {
         VStack(alignment: .leading, spacing: 5) {
-            let start = waitingUntil ?? (holdOriginUntilDeparture && distance == 0 ? max(departure, Date()) : Date())
+            let start = stopWaiting ? Date() : (waitingUntil ?? (holdOriginUntilDeparture && distance == 0 ? max(departure, Date()) : Date()))
             Label("Cronología estimada", systemImage: "clock").font(.caption.weight(.semibold))
             Text("Salida / continuación: " + start.formatted(date: .omitted, time: .shortened)).font(.caption)
             if !stops.isEmpty { Text("Paradas: " + String(stops.count) + " · " + String(stopWaits.reduce(0, +)) + " min de espera").font(.caption) }

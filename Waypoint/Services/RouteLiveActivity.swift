@@ -18,11 +18,11 @@ final class RouteLiveActivity {
         } catch { activity = nil }
     }
 
-    func update(distance: Double, total: Double, speed: Double, waiting: Bool = false, force: Bool = false) async {
+    func update(distance: Double, total: Double, speed: Double, waiting: Bool = false, force: Bool = false, status: String? = nil) async {
         guard let activity, force || Date().timeIntervalSince(lastUpdate) >= 5 else { return }
         lastUpdate = Date()
         let state = RouteActivityAttributes.ContentState(progress: min(1, max(0, distance / max(total, 1))),
-            speed: speed, remainingMeters: max(0, total - distance), status: waiting ? "Esperando en origen" : "Ruta activa")
+            speed: speed, remainingMeters: max(0, total - distance), status: status ?? (waiting ? "Esperando en origen" : "Ruta activa"))
         await activity.update(ActivityContent(state: state, staleDate: Date().addingTimeInterval(30)))
     }
 
