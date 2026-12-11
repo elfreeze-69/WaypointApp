@@ -104,7 +104,7 @@ struct IntelligenceView: View {
         busy = true
         proposal = nil
         Task {
-            let result = await IntelligenceEngine.parse(text, previous: memory ? thread.routeID : nil)
+            let result = await IntelligenceEngine.parse(text, previous: memory ? thread.routeID : nil, context: memory ? thread.messages.suffix(6).map(\.text).joined(separator: "\n") : "")
             thread.messages.append(IntelligenceMessage(user: false, text: result.message))
             proposal = result.request
             if let plan = result.request?.plan { thread.routeID = plan.id }
@@ -129,6 +129,7 @@ struct IntelligencePreferencesView: View {
     @AppStorage("route.arrivalAlert") private var arrival = true
     @AppStorage("route.departureAlert") private var departure = true
     @AppStorage("route.stopAlert") private var stop = false
+    @AppStorage("route.smartRecovery") private var recovery = true
     var body: some View {
         Form {
             Section("Intelligence") {
@@ -137,6 +138,7 @@ struct IntelligencePreferencesView: View {
                 Text("La planificación se revisa antes de iniciar. Los chats se guardan en este iPhone.").font(.caption)
             }
             Section("Avisos de rutas") {
+                Toggle("Smart Recovery", isOn: $recovery)
                 Toggle("Salida", isOn: $departure)
                 Toggle("Paradas", isOn: $stop)
                 Toggle("Llegada", isOn: $arrival)

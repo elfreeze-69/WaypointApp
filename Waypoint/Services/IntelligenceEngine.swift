@@ -43,7 +43,7 @@ enum IntelligenceEngine {
         if #available(iOS 26.0, *) { return SystemLanguageModel.default.isAvailable }
         return false
     }
-    static func parse(_ text: String, previous: UUID?) async -> Result {
+    static func parse(_ text: String, previous: UUID?, context: String = "") async -> Result {
         let store = RouteStudioStore.shared
         let normalized = RouteStudioStore.normalize(text)
         var plan = store.match(text)
@@ -66,7 +66,7 @@ enum IntelligenceEngine {
             do {
                 let model = LanguageModelSession(instructions: "Interpreta instrucciones de planificación de pruebas de ubicación en español. No afirmes que se han ejecutado. Extrae solo datos indicados, no inventes direcciones ni horas. Devuelve campos vacíos cuando falten.")
                 let names = store.routes.map(\.name).joined(separator: ", ")
-                let response = try await model.respond(to: "Rutas guardadas: " + names + "\nPetición: " + text, generating: IntelligenceIntent.self)
+                let response = try await model.respond(to: "Rutas guardadas: " + names + "\nContexto reciente: " + String(context.suffix(1500)) + "\nPetición: " + text, generating: IntelligenceIntent.self)
                 let intent = response.content
                 if intent.action == "route" {
                     let start = readTime(intent.departure) ?? departure
