@@ -95,7 +95,6 @@ struct RoutePlannerView: View {
     @State var stopWaiting = false
     @State var returnPending = false
     @State var studioStartDate: Date?
-    @State var dynamic3D = false
     @AppStorage("route.smartRecovery") var smartRecovery = true
     @State var recoveryOffered = false
     init(origin: SelectedCoordinate, destination: SelectedCoordinate, request: StudioRequest? = nil) {
@@ -185,8 +184,6 @@ struct RoutePlannerView: View {
                 if phase == .active, !isPlaying { restoreSchedule() }
                 if phase != .active { saveCheckpoint() }
             }
-            .onChange(of: marker?.latitude) { _, _ in updateStudioCamera() }
-            .onChange(of: marker?.longitude) { _, _ in updateStudioCamera() }
             .onChange(of: isPlaying) { _, playing in
                 if !playing, let next = pendingDestination {
                     pendingDestination = nil

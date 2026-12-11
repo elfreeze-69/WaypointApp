@@ -138,11 +138,7 @@ extension RoutePlannerView {
             Button("Panel normal", systemImage: "rectangle.bottomthird.inset.filled") { displayMode = 0 }
             Button("Compacto", systemImage: "rectangle.compress.vertical") { displayMode = 1 }
             Button("Pantalla completa", systemImage: "arrow.up.left.and.arrow.down.right") { displayMode = 2 }
-            Button(dynamic3D ? "Desactivar vista 3D" : "Vista 3D", systemImage: "view.3d") {
-                dynamic3D.toggle()
-                if dynamic3D { updateStudioCamera() } else { frameRoute() }
-            }
-            Button("Ver recorrido", systemImage: "map") { dynamic3D = false; frameRoute() }
+            Button("Ver recorrido", systemImage: "map") { frameRoute() }
         } label: { Image(systemName: "ellipsis.circle") }
     }
     var studioCompactPanel: some View {
