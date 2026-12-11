@@ -190,7 +190,17 @@ struct RoutePlannerView: View {
                     replan(to: next, resume: true)
                 } else if !playing, returnPending { startReturnLeg() }
             }
-            .onDisappear { pause(); lookupTask?.cancel(); saveCheckpoint() }
+            .onAppear {
+                RouteControlBridge.pause = { guard isPlaying else { return false }; pause(); return true }
+                RouteControlBridge.resume = {
+                    guard !isPlaying, hasRoute, distance < (cumulative.last ?? 0), model.simulatedCoordinate != nil else { return false }
+                    play(allowExistingSession: true); return true
+                }
+            }
+            .onDisappear {
+                RouteControlBridge.pause = nil; RouteControlBridge.resume = nil
+                pause(); lookupTask?.cancel(); saveCheckpoint()
+            }
         }
     }
 

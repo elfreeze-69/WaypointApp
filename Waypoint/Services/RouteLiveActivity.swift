@@ -8,7 +8,10 @@ final class RouteLiveActivity {
     private var lastUpdate = Date.distantPast
 
     func start(mode: String, total: Double, waiting: Bool = false) async {
-        await finish(completed: false)
+        if let old = activity {
+            activity = nil
+            await old.end(nil, dismissalPolicy: .immediate)
+        }
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         let state = RouteActivityAttributes.ContentState(progress: 0, speed: 0, remainingMeters: total, status: waiting ? "Esperando en origen" : "Ruta activa")
         do {
@@ -28,12 +31,16 @@ final class RouteLiveActivity {
 
     func finish(completed: Bool) async {
         guard let current = activity else { return }
-        activity = nil
         var state = current.content.state
         state.speed = 0
         state.status = completed ? "Ruta finalizada" : "Ruta pausada"
-        if completed { state.progress = 1; state.remainingMeters = 0 }
-        await current.end(ActivityContent(state: state, staleDate: nil), dismissalPolicy: .default)
+        if completed {
+            activity = nil
+            state.progress = 1; state.remainingMeters = 0
+            await current.end(ActivityContent(state: state, staleDate: nil), dismissalPolicy: .default)
+        } else {
+            await current.update(ActivityContent(state: state, staleDate: Date().addingTimeInterval(300)))
+        }
     }
 
     func clearStaleActivities() async {

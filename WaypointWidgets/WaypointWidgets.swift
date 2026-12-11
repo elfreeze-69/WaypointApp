@@ -1,4 +1,5 @@
 import ActivityKit
+import AppIntents
 import SwiftUI
 import WidgetKit
 
@@ -25,9 +26,16 @@ struct RouteActivityWidget: Widget {
                     Text(String(format: "%.1f km", context.state.remainingMeters / 1000)).monospacedDigit()
                 }
                 .font(.subheadline)
-                Link(destination: URL(string: "waypoint-pairing-c7f2e8b4://route/review")!) {
-                    Label("Abrir controles", systemImage: "slider.horizontal.3").font(.caption)
-                }
+                HStack {
+                    if context.state.status == "Ruta pausada" {
+                        Button(intent: ResumeWaypointRouteIntent()) { Label("Reanudar", systemImage: "play.fill") }
+                    } else if context.state.status != "Ruta finalizada" && !context.isStale {
+                        Button(intent: PauseWaypointRouteIntent()) { Label("Pausar", systemImage: "pause.fill") }
+                    }
+                    Link(destination: URL(string: "waypoint-pairing-c7f2e8b4://route/review")!) {
+                        Label("Abrir controles", systemImage: "slider.horizontal.3")
+                    }
+                }.font(.caption).buttonStyle(.bordered)
             }
             .padding()
             .widgetURL(URL(string: "waypoint-pairing-c7f2e8b4://route/review"))

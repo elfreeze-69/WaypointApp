@@ -3,8 +3,8 @@ import SwiftUI
 
 @MainActor
 extension RoutePlannerView {
-    func play() {
-        guard !isPlaying, scenePhase == .active,
+    func play(allowExistingSession: Bool = false) {
+        guard !isPlaying, (scenePhase == .active || (allowExistingSession && model.simulatedCoordinate != nil)),
               let total = cumulative.last, total > 0 else { return }
         if distance >= total { resetPlayback() }
         guard let start = coordinate(at: distance) else { return }
