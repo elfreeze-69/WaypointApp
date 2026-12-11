@@ -95,6 +95,9 @@ struct RoutePlannerView: View {
     @State var stopWaiting = false
     @State var returnPending = false
     @State var studioStartDate: Date?
+    @State var dynamic3D = false
+    @AppStorage("route.smartRecovery") var smartRecovery = true
+    @State var recoveryOffered = false
     init(origin: SelectedCoordinate, destination: SelectedCoordinate, request: StudioRequest? = nil) {
         _studioRequest = State(initialValue: request)
         _origin = State(initialValue: origin)
@@ -182,6 +185,8 @@ struct RoutePlannerView: View {
                 if phase == .active, !isPlaying { restoreSchedule() }
                 if phase != .active { saveCheckpoint() }
             }
+            .onChange(of: marker?.latitude) { _, _ in updateStudioCamera() }
+            .onChange(of: marker?.longitude) { _, _ in updateStudioCamera() }
             .onChange(of: isPlaying) { _, playing in
                 if !playing, let next = pendingDestination {
                     pendingDestination = nil
@@ -355,7 +360,7 @@ struct RoutePlannerView: View {
             VStack(alignment: .leading) {
                 Text("Llegada estimada").font(.caption)
                 TimelineView(.periodic(from: .now, by: 15)) { context in
-                    let planned = waitingUntil ?? (holdOriginUntilDeparture && distance == 0 ? departure : context.date)
+                    let planned = (stopWaiting ? context.date : waitingUntil) ?? (holdOriginUntilDeparture && distance == 0 ? departure : context.date)
                     Text(max(context.date, planned).addingTimeInterval(remainingSeconds), style: .time)
                         .font(.title2.weight(.semibold))
                 }

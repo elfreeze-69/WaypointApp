@@ -12,6 +12,7 @@ extension RoutePlannerView {
         let initialCoordinate = plannedDeparture != nil ? origin : SelectedCoordinate(start)
         let id = UUID()
         isPlaying = true
+        recoveryOffered = false
         error = nil
         lastVerified = nil
         if arrivalAlert { Task { await RoutePlanningTools.requestArrivalPermission() } }
@@ -90,7 +91,7 @@ extension RoutePlannerView {
                 guard let point = coordinate(at: next) else { return }
                 let target = next >= total ? destination : SelectedCoordinate(point)
                 guard await model.writeRoutePoint(target, id: id) else {
-                    if !Task.isCancelled { error = "Ruta interrumpida. Verifica la conexión antes de continuar." }
+                    if !Task.isCancelled { error = "Ruta interrumpida. Verifica la conexión antes de continuar."; offerRecovery() }
                     return
                 }
                 distance = next
