@@ -32,11 +32,14 @@ jobs:
       - name: Select Xcode 26
         uses: maxim-lobanov/setup-xcode@v1
         with:
-          xcode-version: "26.0.1"
+          xcode-version: "26.2"
 
       - name: Verify iPhoneOS SDK
         run: |
           sudo xcodebuild -runFirstLaunch
+          # Use a toolchain with the matching iOS runtime preinstalled.
+          xcodebuild -version
+          xcrun simctl list runtimes
           if ! xcrun --sdk iphoneos --show-sdk-path >/dev/null 2>&1; then
             xcodebuild -downloadPlatform iOS
           fi
@@ -62,6 +65,17 @@ jobs:
 
       - name: Generate Xcode project
         run: xcodegen generate
+
+      - name: Check generic iOS destination
+        run: |
+          set -euo pipefail
+          xcodebuild -project Waypoint.xcodeproj -scheme Waypoint -showdestinations > destinations.txt
+          cat destinations.txt
+          if ! grep -Eq 'name:Any iOS Device[^}]*[}]' destinations.txt || grep -Eq 'name:Any iOS Device, error:' destinations.txt; then
+            xcodebuild -downloadPlatform iOS
+            sudo xcodebuild -runFirstLaunch
+            xcodebuild -project Waypoint.xcodeproj -scheme Waypoint -showdestinations
+          fi
 
       - name: Archive without signing
         run: |
@@ -148,6 +162,7 @@ jobs:
             "- Fuente de actualizaciones de Waypoint para SideStore." \
             "- Smart Switch y Live Activities." \
             "- Salida programada: mantener la ubicación de prueba en origen, cuenta atrás y movimiento al llegar la hora." \
+            "- Smart Switch: nueva sesión Wi-Fi y reaplicación del último punto simulado." \
             "" \
             "Instala el IPA mediante SideStore. No requiere eliminar la app anterior." \
             "" \

@@ -83,12 +83,12 @@ extension MapSpoofView {
                 Button {
                     Task { await model.verifyWiFiTransition() }
                 } label: {
-                    Label("Verificar conexión Wi-Fi", systemImage: "wifi")
+                    Label(model.isChangingSimulation ? "Reconectando…" : "Restablecer sesión en Wi-Fi", systemImage: "wifi")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.bordered)
                 .disabled(model.isChangingSimulation || model.isCellularHandoffInProgress || model.isCellularLaunchRunning)
-                Text("Comprueba la sesión de desarrollo. No garantiza que la ubicación no haya cambiado durante la transición.")
+                Text("Abre una sesión nueva y reaplica el último punto simulado. Durante el cambio puede aparecer brevemente la ubicación real.")
                     .font(.caption).foregroundStyle(.secondary)
             } else {
                 Text("Conéctate a Wi-Fi desde el Centro de control. iOS no permite a Waypoint activar o desactivar las radios directamente.")

@@ -37,7 +37,7 @@ source = {
             "downloadURL": f"{tag_url}/{asset.name}",
             "size": asset.stat().st_size,
             "minOSVersion": app.get("MinimumOSVersion", "17.4"),
-            "localizedDescription": "Salida programada con espera en origen, cuenta atrás y movimiento a la hora elegida. Conserva las mejoras e iconos anteriores."
+            "localizedDescription": "Salida programada con espera en origen y Smart Switch con reconexión Wi-Fi. Conserva las mejoras e iconos anteriores."
         }]
     }],
     "news": []
