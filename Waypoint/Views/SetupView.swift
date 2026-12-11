@@ -3,6 +3,7 @@ import UIKit
 import UniformTypeIdentifiers
 
 struct SetupView: View {
+    var embedded = false
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
     @State private var isChoosingPairingFile = false
@@ -116,6 +117,11 @@ struct SetupView: View {
                 }
             }
 
+            Section("Waypoint 2.0") {
+                NavigationLink { StudioLibraryView() } label: { Label("Biblioteca e historial", systemImage: "books.vertical") }
+                NavigationLink { StudioActivityView() } label: { Label("Centro de actividad", systemImage: "clock.arrow.circlepath") }
+                NavigationLink { IntelligencePreferencesView() } label: { Label("Intelligence y avisos", systemImage: "sparkles") }
+            }
             Section("Herramientas") {
                 NavigationLink {
                     DiagnosticsView().environmentObject(model)
@@ -140,11 +146,11 @@ struct SetupView: View {
                 Text("Use this only if device preparation keeps failing.")
             }
         }
-        .navigationTitle("Settings")
+        .navigationTitle("Ajustes")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button("Done") { dismiss() }
+                if !embedded { Button("Listo") { dismiss() } }
             }
         }
         .fileImporter(

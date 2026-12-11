@@ -22,7 +22,13 @@ extension MapSpoofView {
             .padding(.horizontal)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            controls
+            if !mapFullScreen { controls }
+            else {
+                HStack {
+                    Button("Mostrar controles", systemImage: "rectangle.expand.vertical") { mapFullScreen = false }
+                    if model.simulatedCoordinate != nil { Button("Stop", role: .destructive) { Task { await model.stopSimulation() } } }
+                }.padding(12).modifier(RouteGlassPanel())
+            }
         }
         .navigationTitle("Waypoint")
         .navigationBarTitleDisplayMode(.inline)
@@ -45,13 +51,10 @@ extension MapSpoofView {
                 .accessibilityLabel("Favoritos e historial")
             }
             ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    model.isSetupPresented = true
-                } label: {
-                    Image(systemName: model.isReady ? "checkmark.shield.fill" : "gearshape.fill")
-                        .foregroundStyle(model.isReady ? .green : .primary)
-                }
-                .accessibilityLabel("Settings")
+                Button { isIntelligencePresented = true } label: { Image(systemName: "sparkles") }
+                    .accessibilityLabel("Waypoint Intelligence")
+                Button { mapFullScreen.toggle() } label: { Image(systemName: mapFullScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right") }
+                    .accessibilityLabel("Pantalla completa")
             }
         }
         .sheet(isPresented: $isSavedPlacesPresented, onDismiss: { openDueRoutePreview() }) {
@@ -65,8 +68,11 @@ extension MapSpoofView {
                 }
             }
         }
-        .sheet(isPresented: $isRoutePlannerPresented) {
-            RoutePlannerView(origin: model.simulatedCoordinate ?? selection, destination: selection)
+        .sheet(isPresented: $isIntelligencePresented, onDismiss: { openStudioRequest() }) {
+            NavigationStack { IntelligenceView() }
+        }
+        .sheet(isPresented: $isRoutePlannerPresented, onDismiss: { studioRequest = nil; openStudioRequest() }) {
+            RoutePlannerView(origin: model.simulatedCoordinate ?? selection, destination: selection, request: studioRequest)
                 .environmentObject(model)
         }
         .sheet(isPresented: $model.isCellularStartPresented) {

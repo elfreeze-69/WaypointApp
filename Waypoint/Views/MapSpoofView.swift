@@ -20,6 +20,10 @@ struct MapSpoofView: View {
     @State var isCellularHandoffConfirmationPresented = false
     @State var isKeepaliveResumeConfirmationPresented = false
     @State var isRoutePlannerPresented = false
+    @State var isIntelligencePresented = false
+    @State var mapFullScreen = false
+    @State var studioRequest: StudioRequest?
+    @ObservedObject var studio = RouteStudioStore.shared
     @State var isSavedPlacesPresented = false
     @StateObject var savedPlaces = SavedPlacesStore()
     @Environment(\.scenePhase) private var scenePhase
@@ -70,7 +74,9 @@ struct MapSpoofView: View {
                 placeSearch.cancelAll()
                 placeSearch.clearSuggestions()
             }
-            .task { openDueRoutePreview() }
+            .task { openStudioRequest(); openDueRoutePreview() }
+            .onChange(of: studio.pending?.id) { _, _ in openStudioRequest() }
+            .onChange(of: studio.openPlanner) { _, _ in openStudioRequest() }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active { openDueRoutePreview() }
             }
@@ -79,6 +85,19 @@ struct MapSpoofView: View {
                 eventDismissTask?.cancel()
                 placeSearch.cancelAll()
             }
+    }
+
+    func openStudioRequest() {
+        guard !isRoutePlannerPresented, !isIntelligencePresented, !model.isCellularLaunchRunning, !model.isCellularHandoffInProgress else { return }
+        if let request = studio.pending {
+            studioRequest = request
+            studio.pending = nil
+            isIntelligencePresented = false
+            isRoutePlannerPresented = true
+        } else if studio.openPlanner {
+            studio.openPlanner = false
+            isRoutePlannerPresented = true
+        }
     }
 
     func openDueRoutePreview() {

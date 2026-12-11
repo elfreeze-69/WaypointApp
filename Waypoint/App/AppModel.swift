@@ -132,6 +132,7 @@ final class AppModel: ObservableObject {
     ) {
         let event = SimulationEvent(kind: kind, coordinate: coordinate)
         simulationEvent = event
+        RouteStudioStore.shared.event(event.accessibilityAnnouncement)
 
         feedbackGenerator.prepare()
         feedbackGenerator.notificationOccurred(kind == .connectionLost ? .error : .success)

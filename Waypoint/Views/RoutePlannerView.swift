@@ -76,7 +76,27 @@ struct RoutePlannerView: View {
     @State var dueEntryID: UUID?
     @State var scheduledID: UUID?
     @Environment(\.scenePhase) var scenePhase
-    init(origin: SelectedCoordinate, destination: SelectedCoordinate) {
+    @State var studioRequest: StudioRequest?
+    @State var studioName = "Mi ruta"
+    @State var studioID = UUID()
+    @State var studioSymbol = "map.fill"
+    @State var studioColor = "Azul"
+    @State var stopWaits: [Int] = []
+    @State var stopMarkers: [StudioStopMarker] = []
+    @State var finishedStops: Set<Int> = []
+    @State var finishAction: RouteFinishAction = .keep
+    @State var returnWait = 0
+    @State var alternativeIndex = 0
+    @State var alternativeCount = 1
+    @State var displayMode = 0
+    @State var showStudioOptions = false
+    @State var showRouteLibrary = false
+    @State var showStopEditor = false
+    @State var stopWaiting = false
+    @State var returnPending = false
+    @State var studioStartDate: Date?
+    init(origin: SelectedCoordinate, destination: SelectedCoordinate, request: StudioRequest? = nil) {
+        _studioRequest = State(initialValue: request)
         _origin = State(initialValue: origin)
         _destination = State(initialValue: destination)
         _camera = State(initialValue: .region(MKCoordinateRegion(
@@ -86,9 +106,10 @@ struct RoutePlannerView: View {
     }
     var hasRoute: Bool { points.count > 1 && (cumulative.last ?? 0) > 0 }
     var remainingSeconds: Double {
-        RoutePlanningTools.remainingSeconds(distance: distance, total: cumulative.last ?? 0,
+        let travel = RoutePlanningTools.remainingSeconds(distance: distance, total: cumulative.last ?? 0,
             bands: mode == .driving && automaticSpeed ? bands : [],
             fallback: mode == .driving ? (carMinimum + carMaximum) / 2 : mode.speed)
+        return travel + remainingStopSeconds
     }
     var body: some View {
         NavigationStack {
@@ -114,6 +135,7 @@ struct RoutePlannerView: View {
                         }
                     }
                     .mapStyle(.standard(elevation: .realistic))
+                    .mapControls { MapCompass(); MapPitchToggle() }
                     .onTapGesture { point in
                         guard !isPlaying, let coordinate = proxy.convert(point, from: .local),
                               CLLocationCoordinate2DIsValid(coordinate) else { return }
@@ -123,13 +145,13 @@ struct RoutePlannerView: View {
                         } else if endpoint == .destination {
                             destination = SelectedCoordinate(coordinate)
                         } else if stops.count < 8 {
-                            stops.append(SelectedCoordinate(coordinate))
+                            stops.append(SelectedCoordinate(coordinate)); stopWaits.append(0)
                         }
                     }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 22))
                 .frame(minHeight: 170)
-                plannerPanel
+                if displayMode == 0 { plannerPanel } else { studioCompactPanel }
             }
             .padding()
             .navigationTitle("Rutas")
@@ -138,6 +160,7 @@ struct RoutePlannerView: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cerrar") { dismiss() }.disabled(isPlaying)
                 }
+                ToolbarItem(placement: .primaryAction) { studioViewMenu }
             }
             .interactiveDismissDisabled(isPlaying)
             .sheet(isPresented: $showPlacePicker) {
@@ -145,7 +168,10 @@ struct RoutePlannerView: View {
                     selectPlace(selection)
                 }
             }
-            .task { restoreSchedule() }
+            .sheet(isPresented: $showRouteLibrary) { StudioLibraryView { plan in loadStudioPlan(StudioRequest(plan: plan)) } }
+            .sheet(isPresented: $showStopEditor) { studioStopEditor }
+            .sheet(isPresented: $showStudioOptions) { studioOptions }
+            .task { if let request = studioRequest { loadStudioPlan(request) } else { restoreSchedule() } }
             .task {
                 while !Task.isCancelled {
                     do { try await Task.sleep(for: .seconds(1)) } catch { return }
@@ -160,7 +186,7 @@ struct RoutePlannerView: View {
                 if !playing, let next = pendingDestination {
                     pendingDestination = nil
                     replan(to: next, resume: true)
-                }
+                } else if !playing, returnPending { startReturnLeg() }
             }
             .onDisappear { pause(); lookupTask?.cancel(); saveCheckpoint() }
         }
@@ -181,12 +207,12 @@ struct RoutePlannerView: View {
                         Button("Recuperar última ruta") { restoreCheckpoint() }
                             .buttonStyle(.borderedProminent)
                     }
-                    if showDetails { configurationControls }
+                    if showDetails { configurationControls; studioTools }
                     if hasRoute { playbackControls }
                     if let waitingUntil {
                         TimelineView(.periodic(from: .now, by: 1)) { context in
                             VStack(alignment: .leading, spacing: 5) {
-                                Label("Esperando en el origen", systemImage: "hourglass")
+                                Label(stopWaiting ? "En parada" : "Esperando en el origen", systemImage: "hourglass")
                                     .font(.headline).foregroundStyle(.blue)
                                 Text("Salida: " + waitingUntil.formatted(date: .omitted, time: .shortened))
                                 Text("Tiempo restante: " + String(max(0, Int(ceil(waitingUntil.timeIntervalSince(context.date))))) + " s")
@@ -198,7 +224,8 @@ struct RoutePlannerView: View {
                     }
                     if showDetails && (hasRoute || isScheduled) {
                         DatePicker("Hora de salida", selection: $departure, in: Date()..., displayedComponents: [.date, .hourAndMinute])
-                            .disabled(isPlaying || isScheduled)
+                            .disabled(isPlaying)
+                            .onChange(of: departure) { _, _ in if isScheduled && !isSaving { schedulePreview() } }
                         Toggle("Mantener origen hasta la salida", isOn: $holdOriginUntilDeparture)
                             .disabled(isPlaying || distance > 0)
                         if holdOriginUntilDeparture {
@@ -231,7 +258,7 @@ struct RoutePlannerView: View {
                     .buttonStyle(.borderedProminent)
                     .disabled(isLoading || isPlaying || (origin == destination && stops.isEmpty))
                     }
-                    Text("Modo de desarrollador: la ruta modifica la ubicación simulada del dispositivo. Al terminar mantiene el destino; usa Stop para restaurar el GPS real.")
+                    Text("Modo de desarrollador: prueba únicamente en dispositivos autorizados. Acción final: " + finishAction.rawValue + ".")
                         .font(.caption2).foregroundStyle(.secondary)
                     if isPlaying {
                         Text(model.backgroundKeepAliveEnabled ? "Puedes cambiar de aplicación. No fuerces el cierre de Waypoint; iOS puede suspender la ruta." : "Activa Background Keepalive para continuar al cambiar de aplicación.")
@@ -258,7 +285,7 @@ struct RoutePlannerView: View {
                         showPlacePicker = true
                     } label: { Label("Buscar o elegir favorito", systemImage: "magnifyingglass") }
                     .buttonStyle(.bordered).disabled(isPlaying || isLoading)
-                    StopSummaryView(count: stops.count, onRemove: { if !stops.isEmpty { resetRoute(); stops.removeLast() } }).disabled(isPlaying)
+                    Button("Editar paradas (\(stops.count))") { showStopEditor = true }.disabled(isPlaying || isLoading)
                     Picker("Transporte", selection: $mode) {
                         ForEach(TravelMode.allCases) { mode in
                             Label(mode.rawValue, systemImage: mode.symbol).tag(mode)
@@ -292,6 +319,7 @@ struct RoutePlannerView: View {
                         ProgressView(value: distance, total: max(cumulative.last ?? 0, 1))
                         arrivalSummary
                         connectionSummary
+                        studioTimeline
                         Button("Cambiar destino (nueva ruta)") {
                             changingDestination = true
                             showPlacePicker = true
