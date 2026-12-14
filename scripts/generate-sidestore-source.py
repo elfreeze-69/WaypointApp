@@ -37,7 +37,7 @@ source = {
             "downloadURL": f"{tag_url}/{asset.name}",
             "size": asset.stat().st_size,
             "minOSVersion": app.get("MinimumOSVersion", "17.4"),
-            "localizedDescription": "Nueva interfaz de tres pestañas, Intelligence local, Siri, biblioteca e historial de rutas, paradas, alternativas y avisos. Requiere validar las funciones de iOS en el dispositivo."
+            "localizedDescription": "Corrección del ciclo de vida de las rutas: la tarea pertenece al modelo de la aplicación y no se cancela automáticamente al desaparecer el planificador. La ejecución en segundo plano depende de iOS."
         }]
     }],
     "news": []

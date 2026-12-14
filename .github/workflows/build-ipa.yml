@@ -168,6 +168,7 @@ jobs:
             "- Asistente local y Atajos de Siri para preparar rutas de prueba y revisar horarios." \
             "- Controles de Live Activity y recuperación guiada del progreso, sujetos a disponibilidad de iOS." \
             "- Sin vista 3D dinámica. Las funciones de Siri, Intelligence y pantalla bloqueada requieren pruebas en un iPhone." \
+            "- 2.0.1: corrección de la cancelación automática de la ruta al desaparecer el planificador; ejecución sujeta al ciclo de vida de iOS." \
             "" \
             "Instala el IPA mediante SideStore. No requiere eliminar la app anterior." \
             "" \
