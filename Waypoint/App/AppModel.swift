@@ -42,6 +42,8 @@ final class AppModel: ObservableObject {
     private let feedbackGenerator = UINotificationFeedbackGenerator()
     var resendTask: Task<Void, Never>?
     var routePlaybackID: UUID?
+    var routePlaybackTask: Task<Void, Never>?
+    var routePlaybackTaskID: UUID?
     var cellularHandoffTask: Task<Void, Never>?
     var cellularHandoffOperationID: UUID?
     var cellularLaunchTask: Task<Void, Never>?

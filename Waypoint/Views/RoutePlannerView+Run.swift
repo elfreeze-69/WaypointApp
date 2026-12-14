@@ -4,7 +4,7 @@ import SwiftUI
 @MainActor
 extension RoutePlannerView {
     func play(allowExistingSession: Bool = false) {
-        guard !isPlaying, (scenePhase == .active || (allowExistingSession && model.simulatedCoordinate != nil)),
+        guard !isPlaying, model.routePlaybackTask == nil, (scenePhase == .active || (allowExistingSession && model.simulatedCoordinate != nil)),
               let total = cumulative.last, total > 0 else { return }
         if distance >= total { resetPlayback() }
         guard let start = coordinate(at: distance) else { return }
@@ -16,7 +16,8 @@ extension RoutePlannerView {
         error = nil
         lastVerified = nil
         if arrivalAlert { Task { await RoutePlanningTools.requestArrivalPermission() } }
-        playbackTask = Task { @MainActor in
+        model.routePlaybackTaskID = id
+        model.routePlaybackTask = Task { @MainActor in
             var completed = false
             defer {
                 waitingUntil = nil
@@ -33,7 +34,10 @@ extension RoutePlannerView {
                     if arrivalAlert { Task { await RoutePlanningTools.notifyArrival() } }
                 } else { saveCheckpoint() }
                 isPlaying = false
-                playbackTask = nil
+                if model.routePlaybackTaskID == id {
+                    model.routePlaybackTask = nil
+                    model.routePlaybackTaskID = nil
+                }
             }
             guard await model.beginRoutePlayback(id: id, at: initialCoordinate) else {
                 if !Task.isCancelled {

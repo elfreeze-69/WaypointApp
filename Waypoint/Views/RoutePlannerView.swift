@@ -64,7 +64,6 @@ struct RoutePlannerView: View {
     @State var isLoading = false
     @State var error: String?
     @State var lookupTask: Task<Void, Never>?
-    @State var playbackTask: Task<Void, Never>?
     @State var requestID = UUID()
     @State var departure = Date().addingTimeInterval(60)
     @State var holdOriginUntilDeparture = false
@@ -198,8 +197,8 @@ struct RoutePlannerView: View {
                 }
             }
             .onDisappear {
-                RouteControlBridge.pause = nil; RouteControlBridge.resume = nil
-                pause(); lookupTask?.cancel(); saveCheckpoint()
+                if !isPlaying { RouteControlBridge.pause = nil; RouteControlBridge.resume = nil }
+                lookupTask?.cancel(); saveCheckpoint()
             }
         }
     }

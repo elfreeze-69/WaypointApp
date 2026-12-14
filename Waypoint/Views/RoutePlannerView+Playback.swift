@@ -113,7 +113,7 @@ extension RoutePlannerView {
         }
     }
     func pause() {
-        playbackTask?.cancel()
+        if isPlaying { model.routePlaybackTask?.cancel() }
     }
     func resetPlayback() {
         pause()
