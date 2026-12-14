@@ -132,7 +132,7 @@ extension AppModel {
            didLeaveForLocalDevVPN {
             localDevVPNDidReturn()
         }
-        guard cellularLaunchOperationID == nil else { return }
+        guard cellularLaunchOperationID == nil, routePlaybackID == nil, !isChangingSimulation, !isPreparing else { return }
         guard !cellularHandoffState.pausesLocationWrites else { return }
         guard let coordinate = simulatedCoordinate,
               let sessionID = simulationSessionID else { return }

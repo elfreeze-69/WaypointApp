@@ -3,7 +3,7 @@ import UIKit
 
 extension AppModel {
     func startSimulation(at coordinate: SelectedCoordinate) async {
-        guard cellularLaunchOperationID == nil else { return }
+        guard cellularLaunchOperationID == nil, routePlaybackID == nil else { return }
         guard coordinate.isValid else {
             presentError(title: "Invalid Location", message: "Choose a valid point on the map.")
             return
@@ -82,6 +82,7 @@ extension AppModel {
         guard cellularLaunchOperationID == nil else { return }
         guard !isChangingSimulation else { return }
 
+        routePlaybackID = nil
         cancelCellularHandoffWork(resetState: true)
         let sessionID = simulationSessionID
         isChangingSimulation = true
@@ -118,7 +119,7 @@ extension AppModel {
     }
 
     func beginResendLoop(for sessionID: UUID) {
-        guard !cellularHandoffState.pausesLocationWrites else { return }
+        guard routePlaybackID == nil, !cellularHandoffState.pausesLocationWrites else { return }
         resendTask?.cancel()
         resendTask = Task { [weak self] in
             while !Task.isCancelled {
@@ -167,6 +168,7 @@ extension AppModel {
         if requireCurrentSession, simulationSessionID != notificationSessionID { return }
         guard !isStoppingSimulation, simulatedCoordinate != nil else { return }
 
+        routePlaybackID = nil
         resendTask?.cancel()
         resendTask = nil
         cancelCellularHandoffWork(resetState: !duringCellularHandoff)

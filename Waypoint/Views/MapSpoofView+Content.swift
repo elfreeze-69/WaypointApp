@@ -22,20 +22,58 @@ extension MapSpoofView {
             .padding(.horizontal)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            controls
+            if !mapFullScreen { controls }
+            else {
+                HStack {
+                    Button("Mostrar controles", systemImage: "rectangle.expand.vertical") { mapFullScreen = false }
+                    if model.simulatedCoordinate != nil { Button("Stop", role: .destructive) { Task { await model.stopSimulation() } } }
+                }.padding(12).modifier(RouteGlassPanel())
+            }
         }
         .navigationTitle("Waypoint")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button {
+                    isRoutePlannerPresented = true
+                } label: {
+                    Image(systemName: "map")
+                }
+                .accessibilityLabel("Rutas")
+                .disabled(model.isCellularHandoffInProgress || model.isCellularLaunchRunning)
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
-                    model.isSetupPresented = true
+                    isSavedPlacesPresented = true
                 } label: {
-                    Image(systemName: model.isReady ? "checkmark.shield.fill" : "gearshape.fill")
-                        .foregroundStyle(model.isReady ? .green : .primary)
+                    Image(systemName: "star")
                 }
-                .accessibilityLabel("Settings")
+                .accessibilityLabel("Favoritos e historial")
             }
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button { isIntelligencePresented = true } label: { Image(systemName: "sparkles") }
+                    .accessibilityLabel("Waypoint Intelligence")
+                Button { mapFullScreen.toggle() } label: { Image(systemName: mapFullScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right") }
+                    .accessibilityLabel("Pantalla completa")
+            }
+        }
+        .sheet(isPresented: $isSavedPlacesPresented, onDismiss: { openDueRoutePreview() }) {
+            SavedPlacesView(store: savedPlaces, coordinate: selection) { coordinate in
+                select(coordinate.coreLocationCoordinate)
+                withAnimation(.easeInOut(duration: 0.35)) {
+                    cameraPosition = .region(MKCoordinateRegion(
+                        center: coordinate.coreLocationCoordinate,
+                        latitudinalMeters: 2000, longitudinalMeters: 2000
+                    ))
+                }
+            }
+        }
+        .sheet(isPresented: $isIntelligencePresented, onDismiss: { openStudioRequest() }) {
+            NavigationStack { IntelligenceView() }
+        }
+        .sheet(isPresented: $isRoutePlannerPresented, onDismiss: { studioRequest = nil; openStudioRequest() }) {
+            RoutePlannerView(origin: model.simulatedCoordinate ?? selection, destination: selection, request: studioRequest)
+                .environmentObject(model)
         }
         .sheet(isPresented: $model.isCellularStartPresented) {
             CellularStartView()

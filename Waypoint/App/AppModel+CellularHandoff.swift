@@ -204,6 +204,62 @@ extension AppModel {
         }
     }
 
+    /// Re-establish the developer session on Wi-Fi at the last simulated
+    /// coordinate. A fresh session may briefly expose the real location.
+    func verifyWiFiTransition() async {
+        guard CellularPathMonitor.shared.activeConnection == .wifi,
+              !isChangingSimulation, !isPreparing, !isCellularLaunchRunning,
+              !cellularHandoffState.isInProgress, routePlaybackID == nil,
+              let coordinate = simulatedCoordinate,
+              let sessionID = simulationSessionID else { return }
+
+        isChangingSimulation = true
+        resendTask?.cancel()
+        resendTask = nil
+        defer { isChangingSimulation = false }
+        await bridge.waitUntilIdle()
+
+        guard simulationSessionID == sessionID,
+              CellularPathMonitor.shared.activeConnection == .wifi else {
+            if simulationSessionID == sessionID {
+                cellularHandoffState = .failed("Wi-Fi no confirmado. Comprueba la red y vuelve a conectar.")
+            }
+            return
+        }
+
+        do {
+            // Reproduce stop/start recovery without manually selecting the point.
+            // If the previous socket cannot clear, still open a new tunnel.
+            try? await bridge.clearLocation()
+            guard CellularPathMonitor.shared.activeConnection == .wifi else {
+                throw DeviceBridgeError.message("Wi-Fi se desconectó durante la transición.")
+            }
+            try await prepareDeviceCore()
+            guard simulationSessionID == sessionID,
+                  CellularPathMonitor.shared.activeConnection == .wifi else {
+                throw DeviceBridgeError.message("Wi-Fi se desconectó antes de restablecer la ubicación.")
+            }
+            try await bridge.setLocation(coordinate)
+            guard simulationSessionID == sessionID,
+                  CellularPathMonitor.shared.activeConnection == .wifi else {
+                throw DeviceBridgeError.message("No se pudo confirmar la nueva sesión en Wi-Fi.")
+            }
+            cellularHandoffState = .idle
+            SimulationNotificationMonitor.shared.endSession(sessionID)
+            let newSessionID = UUID()
+            simulationSessionID = newSessionID
+            simulatedCoordinate = coordinate
+            SimulationNotificationMonitor.shared.beginSession(newSessionID)
+            beginResendLoop(for: newSessionID)
+            publishSimulationEvent(.moved, coordinate: coordinate)
+            presentError(title: "Smart Switch", message: "Nueva sesión de desarrollo abierta en Wi-Fi y ubicación de prueba reaplicada. Comprueba la ubicación en Mapas. Durante la reconexión pudo mostrarse la ubicación real.")
+        } catch {
+            guard simulationSessionID == sessionID else { return }
+            await bridge.disconnect()
+            simulationConnectionFailed(error, notificationSessionID: sessionID)
+        }
+    }
+
     func resumeSimulationAfterHandoffFailure() {
         guard case .failed = cellularHandoffState,
               let sessionID = simulationSessionID,
